@@ -30,6 +30,7 @@ a{color:var(--pri);cursor:pointer;text-decoration:none}
 .err{color:var(--danger);font-size:13px;min-height:18px}
 header{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top))}
 header .title{font-weight:700;font-size:17px}
+.hver{font-size:11px;font-weight:400;color:var(--muted);margin-left:6px}
 .hdr-r{display:flex;gap:6px;align-items:center}
 .icon-btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:6px 10px;font-size:13px;position:relative}
 .badge{position:absolute;top:-6px;right:-6px;background:var(--danger);color:#fff;border-radius:10px;font-size:11px;padding:1px 6px}
@@ -139,7 +140,7 @@ import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, qu
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v1.3";
+const VERSION = "v1.4";
 const SITE_TITLE = "위원회 자료실";
 const FREE_BYTES = 5 * 1024 ** 3;       // 무료 저장 용량 기준 5GB
 const MAX_FILE = 100 * 1024 * 1024;     // 파일당 최대 100MB
@@ -311,7 +312,7 @@ function renderMain() {
   S.mainReady = true;
   unsubMainListeners();
   app.innerHTML = `
-  <header><div class="title">${SITE_TITLE}</div><div class="hdr-r">
+  <header><div class="title">${SITE_TITLE}<span class="hver">${VERSION}</span></div><div class="hdr-r">
     ${amAdmin() ? `<button class="icon-btn" id="adminBtn">관리<span id="pBadge" class="badge hide"></span></button>` : ""}
     <button class="icon-btn" id="meBtn"></button></div></header>
   <main id="main"></main>
