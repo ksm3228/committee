@@ -28,7 +28,9 @@ a{color:var(--pri);cursor:pointer;text-decoration:none}
 .or{text-align:center;color:var(--muted);font-size:13px;margin:6px 0}
 .warn{background:#fff7e6;border:1px solid #f5d48a;color:#7a5a12;padding:10px;border-radius:10px;font-size:13px;line-height:1.5}
 .err{color:var(--danger);font-size:13px;min-height:18px}
-header{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top))}
+header{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--line);padding:10px 14px 0;padding-top:max(10px,env(safe-area-inset-top))}
+.hrow{display:flex;justify-content:space-between;align-items:center;padding-bottom:8px}
+header .chips{padding:0 0 8px}
 header .title{font-weight:700;font-size:17px}
 .hver{font-size:11px;font-weight:400;color:var(--muted);margin-left:6px}
 .hdr-r{display:flex;gap:6px;align-items:center}
@@ -92,7 +94,7 @@ main{max-width:1100px;margin:0 auto;padding:12px 12px 100px}
 .ver{font-size:11px;color:#aaa;text-align:center;margin-top:20px}
 @media(min-width:700px){.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}}
 .browser{display:flex;gap:14px;align-items:flex-start;margin-top:6px}
-.side{width:220px;flex:0 0 220px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px;position:sticky;top:64px;max-height:calc(100vh - 80px);overflow:auto}
+.side{width:220px;flex:0 0 220px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px;position:sticky;top:calc(var(--hh,100px) + 10px);max-height:calc(100vh - var(--hh,100px) - 20px);overflow:auto}
 .content{flex:1;min-width:0}
 .side-head{display:flex;justify-content:space-between;align-items:center;padding:4px 8px 8px;font-size:14px}
 .yr-row{display:flex;align-items:center;gap:6px;padding:9px 8px;border-radius:8px;cursor:pointer;font-weight:700}
@@ -102,7 +104,8 @@ main{max-width:1100px;margin:0 auto;padding:12px 12px 100px}
 .mini{border:0;background:none;color:var(--muted);padding:2px 8px;border-radius:6px;font-size:17px;line-height:1}
 .mini:hover{background:#eceff3}
 .evs{padding:2px 0 6px 18px;display:flex;flex-direction:column;gap:2px}
-.ev{padding:8px 10px;border-radius:8px;cursor:pointer;font-size:14px;word-break:break-all}
+.ev{display:flex;align-items:center;gap:4px;padding:8px 6px 8px 10px;border-radius:8px;cursor:pointer;font-size:14px;word-break:break-all}
+.ev-t{flex:1}.ev.on .mini{color:#fff}
 .ev:hover{background:#f2f4f7}.ev.on{background:var(--text);color:#fff}
 .add-ev,.add-yr{border:1px dashed #cfd4dc;background:none;border-radius:8px;padding:7px 10px;color:var(--muted);font-size:13px;text-align:left;margin-top:4px;width:100%}
 .add-yr{margin-top:8px}
@@ -124,9 +127,9 @@ main{max-width:1100px;margin:0 auto;padding:12px 12px 100px}
 .frow.sel .chk::after{content:"✓";color:#fff;font-size:12px;position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
 @media(max-width:759px){
  .browser{display:block}
- .side{position:fixed;top:0;left:0;bottom:0;z-index:30;width:78%;max-width:300px;border-radius:0 14px 14px 0;max-height:none;transform:translateX(-105%);transition:transform .2s;padding-top:max(10px,env(safe-area-inset-top))}
+ .side{position:fixed;top:var(--hh,100px);left:0;bottom:0;z-index:19;width:78%;max-width:300px;border-radius:0 14px 14px 0;border-top:0;max-height:none;transform:translateX(-105%);transition:transform .2s}
  .side.open{transform:none;box-shadow:4px 0 20px rgba(0,0,0,.15)}
- .side-dim.show{display:block;position:fixed;inset:0;z-index:29;background:rgba(0,0,0,.3)}
+ .side-dim.show{display:block;position:fixed;left:0;right:0;bottom:0;top:var(--hh,100px);z-index:18;background:rgba(0,0,0,.3)}
  .side-toggle{display:inline-block}
  .fr-meta .who{display:none}
 }
@@ -141,7 +144,7 @@ import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, qu
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v1.5";
+const VERSION = "v1.6";
 const SITE_TITLE = "위원회 자료실";
 const FREE_BYTES = 5 * 1024 ** 3;       // 무료 저장 용량 기준 5GB
 const MAX_FILE = 100 * 1024 * 1024;     // 파일당 최대 100MB
@@ -313,13 +316,16 @@ function renderMain() {
   S.mainReady = true;
   unsubMainListeners();
   app.innerHTML = `
-  <header><div class="title">${SITE_TITLE}<span class="hver">${VERSION}</span></div><div class="hdr-r">
+  <header id="hdr"><div class="hrow"><div class="title">${SITE_TITLE}<span class="hver">${VERSION}</span></div><div class="hdr-r">
     ${amAdmin() ? `<button class="icon-btn" id="adminBtn">관리<span id="pBadge" class="badge hide"></span></button>` : ""}
-    <button class="icon-btn" id="meBtn"></button></div></header>
+    <button class="icon-btn" id="meBtn"></button></div></div><div class="chips" id="chips"></div></header>
   <main id="main"></main>
   <input type="file" id="fileInput" multiple hidden>
   <div id="upPanel" class="up-panel hide"></div>`;
   updateHeader();
+  const hdr = document.getElementById("hdr");
+  const setHH = () => document.documentElement.style.setProperty("--hh", hdr.offsetHeight + "px");
+  setHH(); if (window.ResizeObserver) new ResizeObserver(setHH).observe(hdr);
   document.getElementById("meBtn").onclick = openMe;
   if (amAdmin()) {
     document.getElementById("adminBtn").onclick = () => { S.view = S.view === "admin" ? "files" : "admin"; renderView(); };
@@ -394,8 +400,8 @@ function renderView() {
   if (S.view === "admin" && amAdmin()) return renderAdmin();
   unsub("users");
   S.view = "files"; S.renderedKey = null;
-  main.innerHTML = `<div class="chips" id="chips"></div>
-    <div class="browser"><aside id="side" class="side"></aside><div class="side-dim" id="sideDim"></div><section class="content" id="content"></section></div>`;
+  document.getElementById("chips")?.classList.remove("hide");
+  main.innerHTML = `<div class="browser"><aside id="side" class="side"></aside><div class="side-dim" id="sideDim"></div><section class="content" id="content"></section></div>`;
   document.getElementById("sideDim").onclick = () => { S.sideOpen = false; drawSide(); };
   document.getElementById("side").onclick = onSideClick;
   document.getElementById("content").onclick = onContentClick;
@@ -419,7 +425,7 @@ function drawSide() {
     ${ys.map(y => {
       const exp = S.expanded.has(y.id), evs = eventsOf(y.id);
       return `<div class="yr"><div class="yr-row" data-y="${y.id}"><span class="caret">${exp ? "▾" : "▸"}</span><span class="yr-t">${y.year}</span><span class="cnt">${evs.length}</span>${S.editMode && canEditNode(y) ? `<button class="mini" data-a="yearMenu" data-y="${y.id}">⋯</button>` : ""}</div>
-        ${exp ? `<div class="evs">${evs.map(e => `<div class="ev ${e.id === S.curEvent ? "on" : ""}" data-e="${e.id}">${esc(e.title)}</div>`).join("")}${S.editMode ? `<button class="add-ev" data-a="addEvent" data-y="${y.id}">＋ 행사 추가</button>` : ""}</div>` : ""}</div>`;
+        ${exp ? `<div class="evs">${evs.map(e => `<div class="ev ${e.id === S.curEvent ? "on" : ""}" data-e="${e.id}"><span class="ev-t">${esc(e.title)}</span>${S.editMode && canEditNode(e) ? `<button class="mini" data-a="evMenu" data-e="${e.id}">⋯</button>` : ""}</div>`).join("")}${S.editMode ? `<button class="add-ev" data-a="addEvent" data-y="${y.id}">＋ 행사 추가</button>` : ""}</div>` : ""}</div>`;
     }).join("")}
     ${S.editMode ? `<button class="add-yr" data-a="addYear">＋ 연도 추가</button>` : ""}
     <div class="side-foot"><button class="btn sm ${S.editMode ? "primary" : ""}" data-a="toggleEdit">${S.editMode ? "완료" : "편집"}</button></div>`;
@@ -433,6 +439,7 @@ async function onSideClick(e) {
     if (act === "addYear") addYear();
     if (act === "addEvent") addEvent(yid);
     if (act === "yearMenu") yearMenu(S.years.find(y => y.id === yid));
+    if (act === "evMenu") eventMenu(S.events.find(x => x.id === a.dataset.e));
     return;
   }
   const ev = e.target.closest("[data-e]");
@@ -462,40 +469,101 @@ async function addEvent(yid) {
   try { const r = doc(collection(db, "events")); S.expanded.add(yid); const p = setDoc(r, { folderId: S.cur, yearId: yid, title: t, createdBy: S.user.uid, createdAt: serverTimestamp() }); openEvent(r.id); await p; }
   catch (er) { toast("실패: " + er.code); }
 }
-function yearMenu(y) {
-  if (!y) return;
-  const m = modal(`<h3>${y.year}년</h3><button class="btn" data-k="ren">연도 수정</button><button class="btn danger" data-k="del">연도 삭제</button><button class="btn" data-close>닫기</button>`);
-  m.addEventListener("click", async e => {
-    const k = e.target.closest("[data-k]")?.dataset.k; if (!k) return; m.remove();
-    try {
-      if (k === "ren") {
-        const v = await promptBox("연도 수정", String(y.year)); if (!v) return;
-        if (!yearOk(v)) return toast("4자리 연도를 입력하세요.");
-        const n = parseInt(v, 10);
-        if (yearsOf(y.folderId).some(x => x.year === n && x.id !== y.id)) return toast("이미 있는 연도입니다.");
-        await updateDoc(doc(db, "years", y.id), { year: n });
-      }
-      if (k === "del") {
-        if (S.events.some(ev => ev.yearId === y.id)) return toast("연도 안의 행사를 먼저 삭제하세요.");
-        if (await confirmBox(`${y.year}년을 삭제할까요?`, "삭제", true)) await deleteDoc(doc(db, "years", y.id));
-      }
-    } catch (er) { toast("실패: " + er.code); }
+async function chunkedUpdate(refs, data) { for (let i = 0; i < refs.length; i += 400) { const b = writeBatch(db); refs.slice(i, i + 400).forEach(r => b.update(r, data)); await b.commit(); } }
+async function filesOfEvent(evId) { return (await getDocs(query(collection(db, "files"), where("eventId", "==", evId)))).docs; }
+const trashData = () => ({ deleted: true, deletedAt: serverTimestamp(), deletedBy: S.me.name });
+const NEED_ADMIN = "다른 사람이 만든 행사나 올린 파일이 있어 관리자만 할 수 있습니다.";
+function pickOne(title, opts, okText = "확인") {
+  return new Promise(res => {
+    if (!opts.length) { toast("고를 수 있는 대상이 없습니다."); return res(null); }
+    const m = modal(`<h3>${esc(title)}</h3><select id="pk">${opts.map(o => `<option value="${o.value}">${esc(o.label)}</option>`).join("")}</select>
+      <div class="row end"><button class="btn" data-close>취소</button><button class="btn primary" id="okB">${okText}</button></div>`);
+    m.addEventListener("click", e => { if (e.target === m || e.target.closest("[data-close]")) res(null); });
+    m.querySelector("#okB").onclick = () => { const v = m.querySelector("#pk").value; m.remove(); res(v); };
   });
 }
-function eventMenu(ev) {
-  if (!ev) return;
-  const m = modal(`<h3>${esc(ev.title)}</h3><button class="btn" data-k="ren">행사 이름 변경</button><button class="btn danger" data-k="del">행사 삭제</button><button class="btn" data-close>닫기</button>`);
-  m.addEventListener("click", async e => {
-    const k = e.target.closest("[data-k]")?.dataset.k; if (!k) return; m.remove();
-    try {
-      if (k === "ren") { const t = await promptBox("행사 이름 변경", ev.title); if (t && t !== ev.title) await updateDoc(doc(db, "events", ev.id), { title: t }); }
-      if (k === "del") {
-        const s = await getDocs(query(collection(db, "files"), where("eventId", "==", ev.id), limit(1)));
-        if (!s.empty) return toast("행사 안의 파일(휴지통 포함)을 먼저 옮기거나 비워주세요.", 3500);
-        if (await confirmBox(`'${esc(ev.title)}' 행사를 삭제할까요?`, "삭제", true)) { await deleteDoc(doc(db, "events", ev.id)); S.curEvent = null; drawSide(); drawContent(); }
-      }
-    } catch (er) { toast("실패: " + er.code); }
+function allEventsOpts(excludeId) {
+  const out = [];
+  S.folders.forEach(f => yearsOf(f.id).forEach(y => eventsOf(y.id).forEach(e => { if (e.id !== excludeId) out.push({ value: e.id, label: pathOf(e.id) }); })));
+  return out;
+}
+function menuModal(title, items) {
+  return new Promise(res => {
+    const m = modal(`<h3>${esc(title)}</h3>${items.map(([k, l, d]) => `<button class="btn ${d ? "danger" : ""}" data-k="${k}">${l}</button>`).join("")}<button class="btn" data-close>닫기</button>`);
+    m.addEventListener("click", e => { if (e.target === m || e.target.closest("[data-close]")) return res(null); const k = e.target.closest("[data-k]")?.dataset.k; if (k) { m.remove(); res(k); } });
   });
+}
+function goEvent(ev) { S.cur = ev.folderId; LS.set("folder", ev.folderId); S.curEvent = ev.id; LS.set("ev_" + ev.folderId, ev.id); S.expanded.add(ev.yearId); drawChips(); drawSide(); drawContent(); }
+
+async function yearMenu(y) {
+  if (!y) return;
+  const k = await menuModal(`${y.year}년`, [["ren", "연도 수정"], ["mv", "다른 폴더로 이동"], ["del", "연도 삭제", 1]]);
+  if (!k) return;
+  try {
+    if (k === "ren") {
+      const v = await promptBox("연도 수정", String(y.year)); if (!v) return;
+      if (!yearOk(v)) return toast("4자리 연도를 입력하세요.");
+      const n = parseInt(v, 10);
+      if (yearsOf(y.folderId).some(x => x.year === n && x.id !== y.id)) return toast("이미 있는 연도입니다.");
+      await updateDoc(doc(db, "years", y.id), { year: n });
+    }
+    const evs = S.events.filter(e => e.yearId === y.id);
+    if (k === "mv") {
+      const tf = await pickOne(`${y.year}년을 옮길 폴더`, S.folders.filter(f => f.id !== y.folderId).map(f => ({ value: f.id, label: f.name })), "이동");
+      if (!tf) return;
+      const fdocs = (await Promise.all(evs.map(e => filesOfEvent(e.id)))).flat();
+      if (evs.some(e => !canEditNode(e)) || fdocs.some(d => !canEdit(d.data()))) return toast(NEED_ADMIN, 3500);
+      const target = S.years.find(x => x.folderId === tf && x.year === y.year);
+      await chunkedUpdate(fdocs.map(d => d.ref), { folderId: tf });
+      await chunkedUpdate(evs.map(e => doc(db, "events", e.id)), target ? { folderId: tf, yearId: target.id } : { folderId: tf });
+      if (target) await deleteDoc(doc(db, "years", y.id)); else await updateDoc(doc(db, "years", y.id), { folderId: tf });
+      toast(`${S.folders.find(f => f.id === tf)?.name || ""} 폴더로 옮겼습니다.`);
+    }
+    if (k === "del") {
+      if (!evs.length) { if (await confirmBox(`${y.year}년을 삭제할까요?`, "삭제", true)) await deleteDoc(doc(db, "years", y.id)); return; }
+      const fdocs = (await Promise.all(evs.map(e => filesOfEvent(e.id)))).flat();
+      if (evs.some(e => !canEditNode(e)) || fdocs.some(d => !canEdit(d.data()))) return toast(NEED_ADMIN, 3500);
+      const live = fdocs.filter(d => !d.data().deleted);
+      if (!(await confirmBox(`${y.year}년을 삭제할까요?<br>행사 ${evs.length}개가 함께 삭제되고, 파일 ${live.length}개는 휴지통으로 이동합니다.<br><span class="muted small">${TRASH_DAYS}일 안에는 관리자가 휴지통에서 다른 행사로 복구할 수 있습니다.</span>`, "삭제", true))) return;
+      await chunkedUpdate(live.map(d => d.ref), trashData());
+      for (const e of evs) await deleteDoc(doc(db, "events", e.id));
+      await deleteDoc(doc(db, "years", y.id));
+      if (evs.some(e => e.id === S.curEvent)) { S.curEvent = null; drawContent(); }
+    }
+  } catch (er) { console.error(er); toast("실패: " + (er.code || er.message)); }
+}
+async function eventMenu(ev) {
+  if (!ev) return;
+  const k = await menuModal(ev.title, [["ren", "행사 이름 변경"], ["mv", "다른 연도로 이동"], ["del", "행사 삭제", 1]]);
+  if (!k) return;
+  try {
+    if (k === "ren") { const t = await promptBox("행사 이름 변경", ev.title); if (t && t !== ev.title) await updateDoc(doc(db, "events", ev.id), { title: t }); }
+    if (k === "mv") {
+      const opts = [];
+      S.folders.forEach(f => yearsOf(f.id).forEach(y => { if (y.id !== ev.yearId) opts.push({ value: y.id, label: `${f.name} › ${y.year}` }); }));
+      const tyId = await pickOne(`'${ev.title}'을(를) 옮길 연도`, opts, "이동");
+      if (!tyId) return;
+      const ty = S.years.find(x => x.id === tyId);
+      if (ty.folderId !== ev.folderId) {
+        const fdocs = await filesOfEvent(ev.id);
+        if (fdocs.some(d => !canEdit(d.data()))) return toast(NEED_ADMIN, 3500);
+        await chunkedUpdate(fdocs.map(d => d.ref), { folderId: ty.folderId });
+      }
+      await updateDoc(doc(db, "events", ev.id), { yearId: ty.id, folderId: ty.folderId });
+      toast("옮겼습니다.");
+      if (ev.id === S.curEvent) goEvent({ ...ev, yearId: ty.id, folderId: ty.folderId });
+    }
+    if (k === "del") {
+      const fdocs = await filesOfEvent(ev.id);
+      if (fdocs.some(d => !canEdit(d.data()))) return toast(NEED_ADMIN, 3500);
+      const live = fdocs.filter(d => !d.data().deleted);
+      const msg = live.length ? `'${esc(ev.title)}' 행사를 삭제할까요?<br>안에 있는 파일 ${live.length}개는 휴지통으로 이동합니다.<br><span class="muted small">${TRASH_DAYS}일 안에는 관리자가 휴지통에서 다른 행사로 복구할 수 있습니다.</span>` : `'${esc(ev.title)}' 행사를 삭제할까요?`;
+      if (!(await confirmBox(msg, "삭제", true))) return;
+      await chunkedUpdate(live.map(d => d.ref), trashData());
+      await deleteDoc(doc(db, "events", ev.id));
+      if (ev.id === S.curEvent) { S.curEvent = null; drawSide(); drawContent(); }
+    }
+  } catch (er) { console.error(er); toast("실패: " + (er.code || er.message)); }
 }
 function contentKey() { const ev = curEventObj(); if (!ev) return "none:" + S.cur + ":" + yearsOf(S.cur).length; const y = S.years.find(x => x.id === ev.yearId); return ev.id + "|" + ev.title + "|" + (y ? y.year : ""); }
 function refreshContent() { if (contentKey() !== S.renderedKey) drawContent(); }
@@ -606,21 +674,13 @@ async function renameFile(f) {
   if (!n || n === f.name) return false;
   await updateDoc(doc(db, "files", f.id), { name: n }); toast("이름을 바꿨습니다."); return true;
 }
-function moveFiles(list) {
-  return new Promise(res => {
-    const all = [];
-    S.folders.forEach(f => yearsOf(f.id).forEach(y => eventsOf(y.id).forEach(e => all.push(e))));
-    const cands = all.filter(e => list.some(f => f.eventId !== e.id));
-    if (!cands.length) { toast("옮길 다른 행사가 없습니다."); return res(false); }
-    const m = modal(`<h3>${list.length}개를 옮길 행사</h3><select id="mvSel">${cands.map(e => `<option value="${e.id}">${esc(pathOf(e.id))}</option>`).join("")}</select>
-      <div class="row end"><button class="btn" data-close>취소</button><button class="btn primary" id="okB">이동</button></div>`);
-    m.addEventListener("click", e => { if (e.target === m || e.target.closest("[data-close]")) res(false); });
-    m.querySelector("#okB").onclick = async () => {
-      const ev = S.events.find(x => x.id === m.querySelector("#mvSel").value); m.remove();
-      const b = writeBatch(db); list.forEach(f => b.update(doc(db, "files", f.id), { eventId: ev.id, folderId: ev.folderId }));
-      try { await b.commit(); toast("옮겼습니다."); res(true); } catch (er) { toast("실패: " + er.code); res(false); }
-    };
-  });
+async function moveFiles(list) {
+  const same = list.every(f => f.eventId === list[0].eventId);
+  const evId = await pickOne(`${list.length}개를 옮길 행사`, allEventsOpts(same ? list[0].eventId : null), "이동");
+  if (!evId) return false;
+  const ev = S.events.find(x => x.id === evId);
+  try { await chunkedUpdate(list.map(f => doc(db, "files", f.id)), { eventId: ev.id, folderId: ev.folderId }); toast("옮겼습니다."); return true; }
+  catch (er) { toast("실패: " + er.code); return false; }
 }
 async function trashFiles(list) {
   if (!(await confirmBox(`${list.length}개를 삭제할까요?<br><span class="muted small">휴지통으로 이동하며 ${TRASH_DAYS}일 안에는 관리자가 복구할 수 있습니다.</span>`, "삭제", true))) return false;
@@ -783,6 +843,7 @@ function openMe() {
 function renderAdmin() {
   const main = document.getElementById("main");
   unsub("files");
+  document.getElementById("chips")?.classList.add("hide");
   const tabs = [["members", "회원"], ["folders", "폴더"], ["trash", "휴지통"], ["usage", "용량"]];
   main.innerHTML = `<div class="row between"><button class="btn sm" id="backB">← 파일함</button><b>관리</b></div>
     <div class="tabs">${tabs.map(([k, l]) => `<button class="tab ${S.adminTab === k ? "on" : ""}" data-t="${k}">${l}</button>`).join("")}</div>
@@ -930,8 +991,13 @@ async function adminTrash(body) {
     const f = list.find(x => x.id === b.closest(".item").dataset.id); if (!f) return;
     try {
       if (b.dataset.a === "res") {
-        if (!S.events.find(x => x.id === f.eventId)) return toast("원래 행사가 없어 복구할 수 없습니다.");
-        await updateDoc(doc(db, "files", f.id), { deleted: false }); list = list.filter(x => x !== f); toast("복구했습니다."); draw();
+        let ev = S.events.find(x => x.id === f.eventId);
+        if (!ev) {
+          const id = await pickOne("원래 행사가 삭제되었습니다. 복구할 행사를 고르세요", allEventsOpts(null), "복구");
+          if (!id) return;
+          ev = S.events.find(x => x.id === id);
+        }
+        await updateDoc(doc(db, "files", f.id), { deleted: false, eventId: ev.id, folderId: ev.folderId }); list = list.filter(x => x !== f); toast("복구했습니다."); draw();
       }
       if (b.dataset.a === "del" && await confirmBox(`'${esc(f.name)}'을(를) 영구 삭제할까요?<br><b>복구할 수 없습니다.</b>`, "영구 삭제", true)) { await hardDelete(f); list = list.filter(x => x !== f); draw(); }
     } catch (er) { toast("실패: " + er.code); }
