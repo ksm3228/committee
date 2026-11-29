@@ -4,6 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>위원회 자료실</title>
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+<link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
+<link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js">
 <style>
 :root{--bg:#f4f5f7;--card:#fff;--line:#e3e5e8;--text:#1d2026;--muted:#6b7280;--pri:#2f6fed;--pri-d:#2459c4;--danger:#e0453a;--ok:#1f9d55;--warn:#b7791f;--r:12px}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
@@ -148,11 +155,11 @@ main{max-width:1100px;margin:0 auto;padding:12px 12px 100px}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, serverTimestamp, writeBatch, increment, getDocs, limit, orderBy, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, serverTimestamp, writeBatch, increment, getDocs, limit, orderBy, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v2.4";
+const VERSION = "v2.5";
 const SITE_TITLE = "위원회 자료실";
 const FREE_BYTES = 5 * 1024 ** 3;       // 무료 저장 용량 기준 5GB
 const MAX_FILE = 100 * 1024 * 1024;     // 파일당 최대 100MB
@@ -177,7 +184,9 @@ if (firebaseConfig.apiKey.startsWith("YOUR")) {
 }
 const fb = initializeApp(firebaseConfig);
 const auth = getAuth(fb);
-const db = getFirestore(fb);
+let db;
+try { db = initializeFirestore(fb, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }
+catch (e) { console.warn("cache off", e); db = getFirestore(fb); }
 const st = getStorage(fb);
 
 const S = { user:null, me:null, folders:[], years:[], events:[], cur:null, curEvent:null, expanded:new Set(), sideOpen:false, renderedKey:null, editMode:false, files:[], sel:new Set(), selMode:false, search:"", view:"files", adminTab:"members", unsubs:{}, pendingName:null, mainReady:false, pendingCount:0 };
@@ -297,9 +306,16 @@ onAuthStateChanged(auth, async u => {
   unsubAll(); S.user = u; S.me = null; S.mainReady = false;
   if (!u) return renderLogin();
   app.innerHTML = `<div class="center"><div class="spin"></div></div>`;
-  try { await ensureUserDoc(u); } catch (e) { console.error(e); }
-  S.pendingName = null;
-  S.unsubs.me = onSnapshot(doc(db, "users", u.uid), s => {
+  let ensuring = false;
+  S.unsubs.me = onSnapshot(doc(db, "users", u.uid), async s => {
+    if (!s.exists() && s.metadata.fromCache) return;
+    if (!s.exists() && !ensuring) {
+      ensuring = true;
+      try { await ensureUserDoc(u); } catch (e) { console.error(e); S.me = null; renderWaiting(); }
+      S.pendingName = null; ensuring = false;
+      return;
+    }
+    if (!s.exists()) return;
     const prev = S.me?.role;
     S.me = s.exists() ? { id: s.id, ...s.data() } : null;
     const role = S.me?.role;
@@ -852,7 +868,7 @@ async function uploadOne(f, folderId, eventId, onProg) {
   const base = `files/${S.user.uid}/${id}/`;
   const ext = ((p.name.match(/\.[^.]+$/) || [""])[0]).toLowerCase().slice(0, 10);
   const path = base + "o" + ext;
-  const meta = { contentType: p.type, contentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(p.name)}` };
+  const meta = { contentType: p.type, cacheControl: "public, max-age=31536000", contentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(p.name)}` };
   await new Promise((res, rej) => {
     const t = uploadBytesResumable(ref(st, path), p.blob, meta);
     t.on("state_changed", s => onProg(s.bytesTransferred / s.totalBytes), rej, res);
@@ -861,7 +877,7 @@ async function uploadOne(f, folderId, eventId, onProg) {
   let thumbPath = null, thumbUrl = null, thumbSize = 0;
   if (p.thumb) {
     thumbPath = base + "t.jpg";
-    await uploadBytes(ref(st, thumbPath), p.thumb, { contentType: "image/jpeg" });
+    await uploadBytes(ref(st, thumbPath), p.thumb, { contentType: "image/jpeg", cacheControl: "public, max-age=31536000" });
     thumbUrl = await getDownloadURL(ref(st, thumbPath)); thumbSize = p.thumb.size;
   }
   await setDoc(doc(db, "files", id), { name: p.name, folderId, eventId, kind: p.kind, type: p.type, size: p.blob.size, thumbSize, path, thumbPath, url, thumbUrl, uploaderUid: S.user.uid, uploaderName: S.me.name, createdAt: serverTimestamp(), deleted: false });
