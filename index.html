@@ -52,6 +52,7 @@ header .chips{padding:0 0 8px}
 .hist-t+.hist-row{border-top:0}
 .hist-d{flex:0 0 150px;color:var(--pri);font-weight:600;font-size:13px}
 .hist-c{flex:1;min-width:0}
+.hist-foot{display:flex;justify-content:flex-end;margin-top:10px}
 @media(max-width:520px){.hist-row{flex-direction:column;gap:0}.hist-d{flex:none}}
 header .title{font-weight:700;font-size:17px}
 .hver{font-size:11px;font-weight:400;color:var(--muted);margin-left:6px}
@@ -174,7 +175,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v3.0";
+const VERSION = "v3.1";
 const SITE_TITLE = "위원회 자료실";
 const FREE_BYTES = 5 * 1024 ** 3;       // 무료 저장 용량 기준 5GB
 const MAX_FILE = 100 * 1024 * 1024;     // 파일당 최대 100MB
@@ -338,7 +339,7 @@ onAuthStateChanged(auth, async u => {
     if (!S.mainReady || prev !== role) renderMain(); else updateHeader();
   }, () => renderWaiting());
 });
-function unsubMainListeners() { ["folders","years","events","files","pending","users"].forEach(unsub); }
+function unsubMainListeners() { ["folders","years","events","files","pending","users","site"].forEach(unsub); }
 
 function renderWaiting() {
   const r = S.me?.role;
@@ -365,6 +366,8 @@ function renderMain() {
   <input type="file" id="fileInput" multiple hidden>
   <div id="upPanel" class="up-panel hide"></div>`;
   updateHeader();
+  drawHistory();
+  S.unsubs.site = onSnapshot(doc(db, "site", "history"), s => { S.history = s.exists() ? s.data().sections : null; drawHistory(); }, () => {});
   const hdr = document.getElementById("hdr");
   const setHH = () => document.documentElement.style.setProperty("--hh", hdr.offsetHeight + "px");
   setHH(); if (window.ResizeObserver) new ResizeObserver(setHH).observe(hdr);
@@ -425,13 +428,43 @@ const HISTORY = [
     "11월7일~11월28일(토) : 어머니학교 (4주간, 비전관 기쁨홀, 13:00~17:00)",
     "12월6일(일) : 가정상담위원회 연말모임 (하늘아래첫집산장)"]]
 ];
+const histDefault = () => HISTORY.map(([title, items]) => ({ title, items: [...items] }));
+const histToText = secs => secs.map(x => `[${x.title}]\n${x.items.join("\n")}`).join("\n");
+function histParse(text) {
+  const secs = []; let cur = null;
+  text.split(/\r?\n/).map(l => l.trim()).filter(Boolean).forEach(l => {
+    const m = l.match(/^\[(.+)\]$/);
+    if (m) { cur = { title: m[1].trim(), items: [] }; secs.push(cur); }
+    else { if (!cur) { cur = { title: "이전 사역들", items: [] }; secs.push(cur); } cur.items.push(l); }
+  });
+  return secs;
+}
 function historyHTML() {
-  return `<details class="hist"><summary><span class="hist-open">이전 사역 펼쳐보기</span><span class="hist-close">이전 사역 접기</span></summary><div class="hist-body">${
-    HISTORY.map(([t, items]) => `<div class="hist-t">[${esc(t)}]</div>${items.map(line => {
-      const i = line.indexOf(" : ");
-      return `<div class="hist-row"><span class="hist-d">${esc(line.slice(0, i))}</span><span class="hist-c">${esc(line.slice(i + 3))}</span></div>`;
-    }).join("")}`).join("")
-  }</div></details>`;
+  return `<details class="hist" id="hist"><summary><span class="hist-open">이전 사역 펼쳐보기</span><span class="hist-close">이전 사역 접기</span></summary><div class="hist-body" id="histBody"></div></details>`;
+}
+function drawHistory() {
+  const body = document.getElementById("histBody"); if (!body) return;
+  const secs = S.history || histDefault();
+  body.innerHTML = secs.map(x => `<div class="hist-t">[${esc(x.title)}]</div>${x.items.map(line => {
+    const i = line.indexOf(" : ");
+    return i < 0 ? `<div class="hist-row"><span class="hist-c">${esc(line)}</span></div>`
+      : `<div class="hist-row"><span class="hist-d">${esc(line.slice(0, i))}</span><span class="hist-c">${esc(line.slice(i + 3))}</span></div>`;
+  }).join("")}`).join("") + (amAdmin() ? `<div class="hist-foot"><button class="btn sm" id="histEdit">내용 편집</button></div>` : "");
+  const eb = document.getElementById("histEdit"); if (eb) eb.onclick = editHistory;
+}
+function editHistory() {
+  const m = modal(`<h3>이전 사역 편집</h3>
+    <p class="muted small">제목은 <b>[2026년 가정상담위원회 사역]</b>처럼 대괄호로 쓰고, 그 아래에 <b>날짜 : 내용</b>을 한 줄씩 쓰세요. 줄을 추가·삭제·이동하면 그대로 반영됩니다.</p>
+    <textarea id="histTa" rows="16" style="width:100%;font:inherit;font-size:16px;line-height:1.5;padding:10px;border:1px solid var(--line);border-radius:10px;resize:vertical"></textarea>
+    <div class="row end"><button class="btn" data-close>취소</button><button class="btn primary" id="histSave">저장</button></div>`);
+  m.querySelector(".modal").style.maxWidth = "640px";
+  const ta = m.querySelector("#histTa"); ta.value = histToText(S.history || histDefault());
+  m.querySelector("#histSave").onclick = async () => {
+    const secs = histParse(ta.value);
+    if (!secs.length) return toast("내용이 비어 있습니다.");
+    try { await setDoc(doc(db, "site", "history"), { sections: secs, updatedAt: serverTimestamp(), updatedBy: S.me.name }); m.remove(); toast("저장했습니다."); }
+    catch (e) { toast(e.code === "permission-denied" ? "저장 권한이 없습니다. Firestore 규칙을 다시 게시해 주세요." : "실패: " + e.code, 4000); }
+  };
 }
 
 /* ===== 행사 없이 올라간 예전 파일 → 올해 "미분류" 행사로 이동 (관리자 1회) ===== */
