@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>위원회 자료실</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--line:#e3e5e8;--text:#1d2026;--muted:#6b7280;--pri:#2f6fed;--pri-d:#2459c4;--danger:#e0453a;--ok:#1f9d55;--warn:#b7791f;--r:12px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-size:15px}
+button{font:inherit;cursor:pointer}
+input,select{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;width:100%;background:#fff}
+a{color:var(--pri);cursor:pointer;text-decoration:none}
+.hide{display:none!important}
+.muted{color:var(--muted)}.small{font-size:13px}
+.row{display:flex;gap:8px;align-items:center}.between{justify-content:space-between}.end{justify-content:flex-end}.wrap{flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:9px 14px;white-space:nowrap}
+.btn.primary{background:var(--pri);border-color:var(--pri);color:#fff}
+.btn.danger{background:var(--danger);border-color:var(--danger);color:#fff}
+.btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.btn.sm{padding:6px 10px;font-size:13px;border-radius:8px}
+.btn:disabled{opacity:.5}
+.center{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.card{background:var(--card);border-radius:var(--r);padding:22px;box-shadow:0 2px 12px rgba(0,0,0,.06)}
+.login{width:100%;max-width:380px;display:flex;flex-direction:column;gap:10px}
+.login h1{margin:0;font-size:22px;text-align:center}.login>p{margin:0 0 6px;text-align:center}
+.google{display:flex;align-items:center;justify-content:center;gap:8px;padding:12px}
+.or{text-align:center;color:var(--muted);font-size:13px;margin:6px 0}
+.warn{background:#fff7e6;border:1px solid #f5d48a;color:#7a5a12;padding:10px;border-radius:10px;font-size:13px;line-height:1.5}
+.err{color:var(--danger);font-size:13px;min-height:18px}
+header{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top))}
+header .title{font-weight:700;font-size:17px}
+.hdr-r{display:flex;gap:6px;align-items:center}
+.icon-btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:6px 10px;font-size:13px;position:relative}
+.badge{position:absolute;top:-6px;right:-6px;background:var(--danger);color:#fff;border-radius:10px;font-size:11px;padding:1px 6px}
+main{max-width:1100px;margin:0 auto;padding:12px 12px 100px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;border:1px solid var(--line);background:#fff;border-radius:20px;padding:7px 14px;font-size:14px}
+.chip.on{background:var(--text);color:#fff;border-color:var(--text)}
+.toolbar{display:flex;gap:8px;margin:8px 0 12px}
+.toolbar input{flex:1}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px}
+.tile{position:relative;aspect-ratio:1;background:#fff;border-radius:8px;overflow:hidden;border:1px solid var(--line);cursor:pointer;user-select:none}
+.tile img{width:100%;height:100%;object-fit:cover;display:block}
+.tile .ficon{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px;text-align:center;gap:4px}
+.tile .ext{font-weight:700;font-size:13px;color:#fff;background:#8a94a6;border-radius:6px;padding:4px 8px}
+.tile .fname{font-size:12px;line-height:1.3;word-break:break-all;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tile .play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:30px;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.5)}
+.tile .chk{position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.25);display:none}
+.selmode .tile .chk{display:block}
+.tile.sel .chk{background:var(--pri);border-color:#fff}
+.tile.sel .chk::after{content:"✓";color:#fff;font-size:13px;position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.tile.sel{outline:3px solid var(--pri);outline-offset:-3px}
+.empty{text-align:center;color:var(--muted);padding:60px 10px;line-height:1.7}
+.fab{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:15;background:var(--pri);color:#fff;border:0;border-radius:28px;padding:14px 20px;font-weight:700;box-shadow:0 4px 14px rgba(47,111,237,.4)}
+.selbar{position:fixed;left:0;right:0;bottom:0;z-index:16;background:#fff;border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;gap:6px;align-items:center;justify-content:space-between}
+.up-panel{position:fixed;left:12px;right:12px;bottom:calc(80px + env(safe-area-inset-bottom));z-index:25;max-width:420px;margin:0 auto;background:#fff;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.15);padding:12px 14px}
+.bar{height:8px;background:#e8ebf0;border-radius:6px;overflow:hidden;margin:8px 0}
+.bar>div{height:100%;background:var(--pri);width:0;transition:width .2s}
+.drop-hint{position:fixed;inset:0;z-index:40;background:rgba(47,111,237,.12);border:4px dashed var(--pri);display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;color:var(--pri);pointer-events:none}
+.viewer{position:fixed;inset:0;z-index:50;background:#000;color:#fff;display:flex;flex-direction:column}
+.v-top,.v-bot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;background:rgba(0,0,0,.6)}
+.v-top{padding-top:max(10px,env(safe-area-inset-top))}.v-bot{padding-bottom:max(10px,env(safe-area-inset-bottom));flex-wrap:wrap}
+.v-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;text-align:center}
+.v-body{flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}
+.v-body img,.v-body video{max-width:100%;max-height:100%;object-fit:contain}
+.v-nav{position:absolute;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.15);border:0;color:#fff;font-size:30px;width:44px;height:60px;border-radius:8px}
+.v-nav.prev{left:8px}.v-nav.next{right:8px}
+.v-btn{background:rgba(255,255,255,.15);border:0;color:#fff;border-radius:8px;padding:7px 12px;font-size:13px}
+.modal-bg{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;padding:16px}
+.modal{background:#fff;border-radius:14px;padding:20px;width:100%;max-width:420px;max-height:85vh;overflow:auto;display:flex;flex-direction:column;gap:12px}
+.modal h3{margin:0;font-size:17px}.modal p{margin:0;line-height:1.6}
+.opt{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:12px;cursor:pointer}
+.opt input{width:auto;margin-top:3px}
+.opt.on{border-color:var(--pri);background:#f2f6ff}
+.toast{position:fixed;left:50%;top:20px;transform:translateX(-50%);z-index:80;background:#222;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;max-width:90vw}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:12px 0}
+.tab{border:0;background:none;padding:10px 14px;border-bottom:3px solid transparent;color:var(--muted)}
+.tab.on{color:var(--text);border-color:var(--text);font-weight:700}
+.list{display:flex;flex-direction:column;gap:8px}
+.item{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.item .info{min-width:0;flex:1}
+.item .nm{font-weight:600;word-break:break-all}
+.role{font-size:12px;padding:2px 8px;border-radius:10px;margin-left:6px;font-weight:600}
+.role.admin{background:#e8f0ff;color:var(--pri)}.role.member{background:#eef7f1;color:var(--ok)}.role.pending{background:#fff4e0;color:var(--warn)}.role.blocked{background:#fdeceb;color:var(--danger)}
+.thumb-s{width:44px;height:44px;border-radius:6px;object-fit:cover;background:#eee;flex:0 0 auto}
+.section-t{font-weight:700;margin:16px 0 8px}
+.spin{width:28px;height:28px;border:3px solid #ddd;border-top-color:var(--pri);border-radius:50%;animation:sp 1s linear infinite;margin:0 auto}
+@keyframes sp{to{transform:rotate(360deg)}}
+.ver{font-size:11px;color:#aaa;text-align:center;margin-top:20px}
+@media(min-width:700px){.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}}
+</style>
+</head>
+<body>
+<div id="app"><div class="center"><div class="spin"></div></div></div>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, serverTimestamp, writeBatch, increment, getDocs, limit, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+
+/* ===== 설정 ===== */
+const VERSION = "v1.1";
+const SITE_TITLE = "위원회 자료실";
+const FREE_BYTES = 5 * 1024 ** 3;       // 무료 저장 용량 기준 5GB
+const MAX_FILE = 100 * 1024 * 1024;     // 파일당 최대 100MB
+const TRASH_DAYS = 30;                  // 휴지통 보관 기간
+const firebaseConfig = {
+  apiKey: "AIzaSyBaPJAGH3jkTbrli6KVRE3lm-Sy9D17-jw",
+  authDomain: "committee-archive.firebaseapp.com",
+  projectId: "committee-archive",
+  storageBucket: "committee-archive.firebasestorage.app",
+  messagingSenderId: "1077341233915",
+  appId: "1:1077341233915:web:a6bc4157ed019bcb48465e"
+};
+/* ================ */
+
+const app = document.getElementById("app");
+if (firebaseConfig.apiKey.startsWith("YOUR")) {
+  app.innerHTML = `<div class="center"><div class="card"><b>Firebase 설정이 필요합니다.</b><p class="muted">index.html 안의 firebaseConfig 값을 본인 프로젝트 값으로 바꿔주세요.</p></div></div>`;
+  throw new Error("config");
+}
+const fb = initializeApp(firebaseConfig);
+const auth = getAuth(fb);
+const db = getFirestore(fb);
+const st = getStorage(fb);
+
+const S = { user:null, me:null, folders:[], cur:null, files:[], sel:new Set(), selMode:false, search:"", view:"files", adminTab:"members", unsubs:{}, pendingName:null, mainReady:false, pendingCount:0 };
+const isKakao = /KAKAOTALK/i.test(navigator.userAgent);
+const amAdmin = () => S.me?.role === "admin";
+const canEdit = f => amAdmin() || f.uploaderUid === S.user?.uid;
+
+/* ===== 유틸 ===== */
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmtSize = b => { b = b || 0; return b < 1024 ? b + "B" : b < 1048576 ? (b/1024).toFixed(0) + "KB" : b < 1073741824 ? (b/1048576).toFixed(1) + "MB" : (b/1073741824).toFixed(2) + "GB"; };
+const tsMs = t => t?.toMillis ? t.toMillis() : (t ? new Date(t).getTime() : Date.now());
+const fmtDate = t => { const d = new Date(tsMs(t)); return `${d.getFullYear()}.${d.getMonth()+1}.${d.getDate()}`; };
+const extOf = n => (n.match(/\.([^.]+)$/) || ["",""])[1].toUpperCase().slice(0,5) || "FILE";
+function toast(msg, ms = 2200) { const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), ms); }
+function unsub(key) { if (S.unsubs[key]) { S.unsubs[key](); delete S.unsubs[key]; } }
+function unsubAll() { Object.keys(S.unsubs).forEach(unsub); }
+function modal(html) {
+  const m = document.createElement("div"); m.className = "modal-bg";
+  m.innerHTML = `<div class="modal">${html}</div>`;
+  m.addEventListener("click", e => { if (e.target === m || e.target.closest("[data-close]")) m.remove(); });
+  document.body.appendChild(m); return m;
+}
+function confirmBox(msg, okText = "확인", danger = false) {
+  return new Promise(res => {
+    const m = modal(`<p>${msg}</p><div class="row end"><button class="btn" data-close>취소</button><button class="btn ${danger ? "danger" : "primary"}" id="okB">${okText}</button></div>`);
+    m.querySelector("#okB").onclick = () => { m.remove(); res(true); };
+    m.addEventListener("click", e => { if (e.target === m || e.target.closest("[data-close]")) res(false); });
+  });
+}
+function promptBox(title, val = "", ph = "") {
+  return new Promise(res => {
+    const m = modal(`<h3>${esc(title)}</h3><input id="pIn" value="${esc(val)}" placeholder="${esc(ph)}"><div class="row end"><button class="btn" data-close>취소</button><button class="btn primary" id="okB">확인</button></div>`);
+    const i = m.querySelector("#pIn"); setTimeout(() => { i.focus(); i.select(); }, 50);
+    const done = () => { const v = i.value.trim(); m.remove(); res(v || null); };
+    m.querySelector("#okB").onclick = done;
+    i.onkeydown = e => { if (e.key === "Enter") done(); };
+    m.addEventListener("click", e => { if (e.target === m || e.target.closest("[data-close]")) res(null); });
+  });
+}
+const authErr = c => ({
+  "auth/invalid-email":"이메일 형식이 올바르지 않습니다.","auth/invalid-credential":"이메일 또는 비밀번호가 틀렸습니다.","auth/wrong-password":"비밀번호가 틀렸습니다.",
+  "auth/user-not-found":"가입되지 않은 이메일입니다.","auth/email-already-in-use":"이미 가입된 이메일입니다. 로그인해 주세요.","auth/weak-password":"비밀번호는 6자 이상이어야 합니다.",
+  "auth/too-many-requests":"시도가 너무 많습니다. 잠시 후 다시 해주세요.","auth/popup-closed-by-user":"로그인 창이 닫혔습니다.","auth/unauthorized-domain":"Firebase 승인 도메인에 이 주소를 추가해야 합니다."
+}[c] || "오류: " + c);
+
+/* ===== 로그인 ===== */
+function renderLogin() {
+  S.mainReady = false;
+  let signup = false;
+  app.innerHTML = `<div class="center"><div class="card login">
+    <h1>${SITE_TITLE}</h1><p class="muted small">승인된 위원만 이용할 수 있습니다</p>
+    ${isKakao ? `<div class="warn">카카오톡 안에서는 Google 로그인이 되지 않습니다.<br><a href="kakaotalk://web/openExternal?url=${encodeURIComponent(location.href)}">외부 브라우저로 열기 →</a></div>` : ""}
+    <button class="btn google" id="gBtn"><svg width="18" height="18" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Google 계정으로 로그인</button>
+    <div class="or">또는 이메일로</div>
+    <input id="eName" class="hide" placeholder="이름 (실명)">
+    <input id="eMail" type="email" placeholder="이메일" autocomplete="email">
+    <input id="ePw" type="password" placeholder="비밀번호 (6자 이상)" autocomplete="current-password">
+    <div class="err" id="lErr"></div>
+    <button class="btn primary" id="eBtn">로그인</button>
+    <div class="row between small"><a id="tgl">처음이신가요? 회원가입</a><a id="rst">비밀번호 찾기</a></div>
+    <div class="ver">${VERSION}</div>
+  </div></div>`;
+  const err = m => document.getElementById("lErr").textContent = m || "";
+  document.getElementById("gBtn").onclick = async () => {
+    err();
+    try { await signInWithPopup(auth, new GoogleAuthProvider()); }
+    catch (e) { if (e.code === "auth/popup-blocked") signInWithRedirect(auth, new GoogleAuthProvider()); else err(authErr(e.code)); }
+  };
+  document.getElementById("tgl").onclick = () => {
+    signup = !signup;
+    document.getElementById("eName").classList.toggle("hide", !signup);
+    document.getElementById("eBtn").textContent = signup ? "회원가입" : "로그인";
+    document.getElementById("tgl").textContent = signup ? "이미 계정이 있어요. 로그인" : "처음이신가요? 회원가입";
+    err();
+  };
+  document.getElementById("rst").onclick = async () => {
+    const em = document.getElementById("eMail").value.trim();
+    if (!em) return err("이메일을 먼저 입력하세요.");
+    try { await sendPasswordResetEmail(auth, em); toast("비밀번호 재설정 메일을 보냈습니다."); } catch (e) { err(authErr(e.code)); }
+  };
+  document.getElementById("eBtn").onclick = async () => {
+    err();
+    const em = document.getElementById("eMail").value.trim(), pw = document.getElementById("ePw").value, nm = document.getElementById("eName").value.trim();
+    if (!em || !pw) return err("이메일과 비밀번호를 입력하세요.");
+    try {
+      if (signup) {
+        if (!nm) return err("이름을 입력하세요.");
+        S.pendingName = nm;
+        const c = await createUserWithEmailAndPassword(auth, em, pw);
+        await updateProfile(c.user, { displayName: nm });
+      } else await signInWithEmailAndPassword(auth, em, pw);
+    } catch (e) { S.pendingName = null; err(authErr(e.code)); }
+  };
+  document.getElementById("ePw").onkeydown = e => { if (e.key === "Enter") document.getElementById("eBtn").click(); };
+}
+
+async function ensureUserDoc(u) {
+  const r = doc(db, "users", u.uid);
+  const s = await getDoc(r);
+  if (s.exists()) return;
+  const name = S.pendingName || u.displayName || (u.email || "").split("@")[0];
+  const base = { name, email: u.email || "", createdAt: serverTimestamp() };
+  const cfg = await getDoc(doc(db, "config", "app"));
+  if (!cfg.exists()) {
+    const b = writeBatch(db);
+    b.set(r, { ...base, role: "admin" });
+    b.set(doc(db, "config", "app"), { initializedBy: u.uid, createdAt: serverTimestamp() });
+    await b.commit();
+    await setDoc(doc(db, "folders", "default"), { name: "기본 폴더", order: Date.now(), createdAt: serverTimestamp() });
+    await setDoc(doc(db, "stats", "usage"), { bytes: 0, count: 0 });
+  } else {
+    await setDoc(r, { ...base, role: "pending" });
+  }
+}
+
+onAuthStateChanged(auth, async u => {
+  unsubAll(); S.user = u; S.me = null; S.mainReady = false;
+  if (!u) return renderLogin();
+  app.innerHTML = `<div class="center"><div class="spin"></div></div>`;
+  try { await ensureUserDoc(u); } catch (e) { console.error(e); }
+  S.pendingName = null;
+  S.unsubs.me = onSnapshot(doc(db, "users", u.uid), s => {
+    const prev = S.me?.role;
+    S.me = s.exists() ? { id: s.id, ...s.data() } : null;
+    const role = S.me?.role;
+    if (!S.me || role === "pending" || role === "blocked") { S.mainReady = false; unsubMainListeners(); return renderWaiting(); }
+    if (!S.mainReady || prev !== role) renderMain(); else updateHeader();
+  }, () => renderWaiting());
+});
+function unsubMainListeners() { ["folders","files","pending","users"].forEach(unsub); }
+
+function renderWaiting() {
+  const r = S.me?.role;
+  const msg = !S.me ? "가입 정보가 없습니다. 다시 신청해 주세요."
+    : r === "blocked" ? "이용이 제한된 계정입니다. 관리자에게 문의하세요."
+    : `<b>${esc(S.me.name)}</b>님, 가입 신청이 접수되었습니다.<br>관리자가 승인하면 이 화면이 자동으로 바뀝니다.`;
+  app.innerHTML = `<div class="center"><div class="card login" style="text-align:center"><h1>${SITE_TITLE}</h1><p style="line-height:1.7">${msg}</p>
+    ${!S.me ? `<button class="btn primary" id="reApply">가입 신청</button>` : ""}
+    <button class="btn" id="lo">로그아웃</button><div class="muted small">${esc(S.user?.email)}</div></div></div>`;
+  document.getElementById("lo").onclick = () => signOut(auth);
+  const ra = document.getElementById("reApply");
+  if (ra) ra.onclick = async () => { try { await ensureUserDoc(S.user); } catch (e) { toast("신청 실패: " + e.code); } };
+}
+
+/* ===== 메인 ===== */
+function renderMain() {
+  S.mainReady = true;
+  unsubMainListeners();
+  app.innerHTML = `
+  <header><div class="title">${SITE_TITLE}</div><div class="hdr-r">
+    ${amAdmin() ? `<button class="icon-btn" id="adminBtn">관리<span id="pBadge" class="badge hide"></span></button>` : ""}
+    <button class="icon-btn" id="meBtn"></button></div></header>
+  <main id="main"></main>
+  <input type="file" id="fileInput" multiple hidden>
+  <div id="upPanel" class="up-panel hide"></div>`;
+  updateHeader();
+  document.getElementById("meBtn").onclick = openMe;
+  if (amAdmin()) {
+    document.getElementById("adminBtn").onclick = () => { S.view = S.view === "admin" ? "files" : "admin"; renderView(); };
+    S.unsubs.pending = onSnapshot(query(collection(db, "users"), where("role", "==", "pending")), s => {
+      S.pendingCount = s.size;
+      const b = document.getElementById("pBadge");
+      if (b) { b.textContent = s.size; b.classList.toggle("hide", !s.size); }
+    });
+  } else S.view = "files";
+  document.getElementById("fileInput").onchange = e => { uploadFiles([...e.target.files]); e.target.value = ""; };
+  setupDrop();
+  S.unsubs.folders = onSnapshot(collection(db, "folders"), s => {
+    S.folders = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order || 0) - (b.order || 0));
+    if (!S.folders.find(f => f.id === S.cur)) S.cur = S.folders[0]?.id || null;
+    if (S.view === "files") renderView(); else if (S.adminTab === "folders") renderAdminBody();
+  });
+  renderView();
+}
+function updateHeader() { const b = document.getElementById("meBtn"); if (b) b.textContent = S.me?.name || "내 정보"; }
+
+function renderView() {
+  const main = document.getElementById("main"); if (!main) return;
+  if (S.view === "admin" && amAdmin()) return renderAdmin();
+  unsub("users");
+  S.view = "files";
+  main.innerHTML = `
+    <div class="chips" id="chips"></div>
+    <div class="toolbar"><input id="search" placeholder="파일명 검색" value="${esc(S.search)}"><button class="btn" id="selBtn">${S.selMode ? "취소" : "선택"}</button></div>
+    <div id="grid" class="grid ${S.selMode ? "selmode" : ""}"></div>
+    <div id="selBar" class="selbar ${S.selMode ? "" : "hide"}"></div>
+    <button class="fab ${S.selMode ? "hide" : ""}" id="upBtn">＋ 올리기</button>`;
+  drawChips();
+  document.getElementById("search").oninput = e => { S.search = e.target.value; drawGrid(); };
+  document.getElementById("selBtn").onclick = () => { S.selMode = !S.selMode; S.sel.clear(); renderView(); };
+  document.getElementById("upBtn").onclick = () => {
+    if (!S.cur) return toast("관리자가 폴더를 먼저 만들어야 합니다.");
+    document.getElementById("fileInput").click();
+  };
+  subscribeFiles();
+}
+function drawChips() {
+  const c = document.getElementById("chips"); if (!c) return;
+  c.innerHTML = S.folders.map(f => `<button class="chip ${f.id === S.cur ? "on" : ""}" data-id="${f.id}">${esc(f.name)}</button>`).join("") || `<span class="muted small">폴더가 없습니다</span>`;
+  c.onclick = e => { const b = e.target.closest(".chip"); if (!b || b.dataset.id === S.cur) return; S.cur = b.dataset.id; S.sel.clear(); drawChips(); subscribeFiles(); };
+}
+let subscribedFolder = null;
+function subscribeFiles() {
+  if (subscribedFolder === S.cur && S.unsubs.files) return drawGrid();
+  unsub("files"); subscribedFolder = S.cur; S.files = [];
+  const g = document.getElementById("grid");
+  if (!S.cur) { if (g) g.innerHTML = `<div class="empty">폴더가 없습니다.</div>`; return; }
+  if (g) g.innerHTML = `<div class="empty"><div class="spin"></div></div>`;
+  S.unsubs.files = onSnapshot(query(collection(db, "files"), where("folderId", "==", S.cur), where("deleted", "==", false)), s => {
+    S.files = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => tsMs(b.createdAt) - tsMs(a.createdAt));
+    drawGrid();
+  }, e => { console.error(e); toast("목록을 불러오지 못했습니다."); });
+  const origUnsub = S.unsubs.files;
+  S.unsubs.files = () => { origUnsub(); subscribedFolder = null; };
+}
+const visibleFiles = () => { const q = S.search.trim().toLowerCase(); return q ? S.files.filter(f => f.name.toLowerCase().includes(q)) : S.files; };
+function tileHTML(f) {
+  const sel = S.sel.has(f.id) ? "sel" : "";
+  if (f.kind === "image" && (f.thumbUrl || f.url)) return `<div class="tile ${sel}" data-id="${f.id}"><img loading="lazy" src="${esc(f.thumbUrl || f.url)}" alt=""><span class="chk"></span></div>`;
+  if (f.kind === "video") return `<div class="tile ${sel}" data-id="${f.id}" style="background:#222"><div class="ficon" style="color:#ddd"><span class="fname">${esc(f.name)}</span></div><div class="play">▶</div><span class="chk"></span></div>`;
+  return `<div class="tile ${sel}" data-id="${f.id}"><div class="ficon"><span class="ext">${esc(extOf(f.name))}</span><span class="fname">${esc(f.name)}</span><span class="muted small">${fmtSize(f.size)}</span></div><span class="chk"></span></div>`;
+}
+function drawGrid() {
+  const g = document.getElementById("grid"); if (!g) return;
+  const list = visibleFiles();
+  g.innerHTML = list.length ? list.map(tileHTML).join("") : `<div class="empty" style="grid-column:1/-1">${S.search ? "검색 결과가 없습니다." : "아직 올린 파일이 없습니다.<br>오른쪽 아래 <b>＋ 올리기</b>를 눌러 사진이나 파일을 올려보세요."}</div>`;
+  g.onclick = e => {
+    const t = e.target.closest(".tile"); if (!t) return;
+    const f = S.files.find(x => x.id === t.dataset.id); if (!f) return;
+    if (S.selMode) { S.sel.has(f.id) ? S.sel.delete(f.id) : S.sel.add(f.id); t.classList.toggle("sel"); drawSelBar(); return; }
+    if (f.kind === "image" || f.kind === "video") { const media = list.filter(x => x.kind === "image" || x.kind === "video"); openViewer(media, media.indexOf(f)); }
+    else openFileMenu(f);
+  };
+  drawSelBar();
+}
+function drawSelBar() {
+  const b = document.getElementById("selBar"); if (!b || !S.selMode) return;
+  [...S.sel].forEach(id => { if (!S.files.find(f => f.id === id)) S.sel.delete(id); });
+  const n = S.sel.size;
+  b.innerHTML = `<div class="row"><b>${n}개 선택</b><a id="selAll" class="small">전체</a></div>
+    <div class="row"><button class="btn sm" id="sDl" ${n ? "" : "disabled"}>다운로드</button><button class="btn sm" id="sMv" ${n ? "" : "disabled"}>이동</button><button class="btn sm danger" id="sDel" ${n ? "" : "disabled"}>삭제</button></div>`;
+  b.querySelector("#selAll").onclick = () => { const v = visibleFiles(); if (S.sel.size === v.length) S.sel.clear(); else v.forEach(f => S.sel.add(f.id)); drawGrid(); };
+  const chosen = () => S.files.filter(f => S.sel.has(f.id));
+  b.querySelector("#sDl").onclick = () => downloadMany(chosen());
+  b.querySelector("#sMv").onclick = () => editableOnly(chosen(), moveFiles);
+  b.querySelector("#sDel").onclick = () => editableOnly(chosen(), trashFiles);
+}
+async function editableOnly(list, fn) {
+  const ok = list.filter(canEdit);
+  if (!ok.length) return toast("본인이 올린 파일만 수정·삭제할 수 있습니다.");
+  if (ok.length < list.length) toast(`본인이 올린 ${ok.length}개만 처리합니다.`);
+  if (await fn(ok)) { S.sel.clear(); S.selMode = false; renderView(); }
+}
+
+/* ===== 파일 동작 ===== */
+function downloadFile(f) { const a = document.createElement("a"); a.href = f.url; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove(); }
+async function downloadMany(list) {
+  if (!list.length) return;
+  toast(`${list.length}개 다운로드를 시작합니다.`);
+  for (const f of list) { downloadFile(f); await new Promise(r => setTimeout(r, 600)); }
+}
+async function renameFile(f) {
+  const n = await promptBox("이름 변경", f.name);
+  if (!n || n === f.name) return false;
+  await updateDoc(doc(db, "files", f.id), { name: n }); toast("이름을 바꿨습니다."); return true;
+}
+function moveFiles(list) {
+  return new Promise(res => {
+    const opts = S.folders.filter(x => x.id !== list[0].folderId || list.some(f => f.folderId !== list[0].folderId));
+    if (!opts.length) { toast("옮길 다른 폴더가 없습니다."); return res(false); }
+    const m = modal(`<h3>${list.length}개를 옮길 폴더</h3><div class="list">${opts.map(o => `<button class="btn" data-id="${o.id}" style="text-align:left">${esc(o.name)}</button>`).join("")}</div><div class="row end"><button class="btn" data-close>취소</button></div>`);
+    m.addEventListener("click", async e => {
+      if (e.target === m || e.target.closest("[data-close]")) return res(false);
+      const b = e.target.closest("[data-id]"); if (!b) return;
+      m.remove();
+      const batch = writeBatch(db); list.forEach(f => batch.update(doc(db, "files", f.id), { folderId: b.dataset.id }));
+      try { await batch.commit(); toast("옮겼습니다."); res(true); } catch (er) { toast("실패: " + er.code); res(false); }
+    });
+  });
+}
+async function trashFiles(list) {
+  if (!(await confirmBox(`${list.length}개를 삭제할까요?<br><span class="muted small">휴지통으로 이동하며 ${TRASH_DAYS}일 안에는 관리자가 복구할 수 있습니다.</span>`, "삭제", true))) return false;
+  const batch = writeBatch(db);
+  list.forEach(f => batch.update(doc(db, "files", f.id), { deleted: true, deletedAt: serverTimestamp(), deletedBy: S.me.name }));
+  try { await batch.commit(); toast("삭제했습니다."); return true; } catch (e) { toast("실패: " + e.code); return false; }
+}
+function openFileMenu(f) {
+  const ed = canEdit(f);
+  const m = modal(`<h3 style="word-break:break-all">${esc(f.name)}</h3>
+    <p class="muted small">${esc(f.uploaderName)} · ${fmtDate(f.createdAt)} · ${fmtSize(f.size)}</p>
+    <button class="btn primary" data-a="dl">다운로드</button>
+    ${ed ? `<button class="btn" data-a="ren">이름 변경</button><button class="btn" data-a="mv">다른 폴더로 이동</button><button class="btn danger" data-a="del">삭제</button>` : ""}
+    <button class="btn" data-close>닫기</button>`);
+  m.addEventListener("click", async e => {
+    const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
+    m.remove();
+    if (a === "dl") downloadFile(f);
+    if (a === "ren") renameFile(f);
+    if (a === "mv") moveFiles([f]);
+    if (a === "del") trashFiles([f]);
+  });
+}
+
+/* ===== 사진 보기 ===== */
+function openViewer(list, idx) {
+  list = [...list];
+  const v = document.createElement("div"); v.className = "viewer"; document.body.appendChild(v);
+  const close = () => { v.remove(); document.removeEventListener("keydown", key); };
+  const go = d => { if (list.length < 2) return; idx = (idx + d + list.length) % list.length; draw(); };
+  function draw() {
+    const f = list[idx]; if (!f) return close();
+    const ed = canEdit(f);
+    v.innerHTML = `<div class="v-top"><span class="small">${idx + 1} / ${list.length}</span><span class="v-name">${esc(f.name)}</span><button class="v-btn" data-a="close">✕</button></div>
+      <div class="v-body">${f.kind === "video" ? `<video src="${esc(f.url)}" controls playsinline autoplay></video>` : `<img src="${esc(f.url)}" alt="">`}
+      ${list.length > 1 ? `<button class="v-nav prev" data-a="prev">‹</button><button class="v-nav next" data-a="next">›</button>` : ""}</div>
+      <div class="v-bot"><span class="small" style="opacity:.8">${esc(f.uploaderName)} · ${fmtDate(f.createdAt)} · ${fmtSize(f.size)}</span>
+      <div class="row"><button class="v-btn" data-a="dl">다운로드</button>${ed ? `<button class="v-btn" data-a="ren">이름변경</button><button class="v-btn" data-a="mv">이동</button><button class="v-btn" data-a="del" style="background:var(--danger)">삭제</button>` : ""}</div></div>`;
+  }
+  v.addEventListener("click", async e => {
+    const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
+    const f = list[idx];
+    if (a === "close") close();
+    if (a === "prev") go(-1);
+    if (a === "next") go(1);
+    if (a === "dl") downloadFile(f);
+    if (a === "ren") { if (await renameFile(f)) { list[idx] = { ...f, name: (S.files.find(x => x.id === f.id) || f).name }; draw(); } }
+    if (a === "mv" || a === "del") { if (await (a === "mv" ? moveFiles([f]) : trashFiles([f]))) { list.splice(idx, 1); if (!list.length) return close(); idx = Math.min(idx, list.length - 1); draw(); } }
+  });
+  let sx = 0, sy = 0;
+  v.addEventListener("touchstart", e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+  v.addEventListener("touchend", e => { const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? 1 : -1); else if (dy > 120) close(); });
+  const key = e => { if (e.key === "ArrowLeft") go(-1); if (e.key === "ArrowRight") go(1); if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", key);
+  draw();
+}
+
+/* ===== 업로드 ===== */
+async function decodeImg(file) {
+  try { return await createImageBitmap(file, { imageOrientation: "from-image" }); }
+  catch { return await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); }); }
+}
+function toJpeg(img, max, q) {
+  const w = img.width, h = img.height, s = Math.min(1, max / Math.max(w, h));
+  const c = document.createElement("canvas"); c.width = Math.round(w * s); c.height = Math.round(h * s);
+  const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+  return new Promise(r => c.toBlob(r, "image/jpeg", q));
+}
+async function prepare(f) {
+  const out = { blob: f, name: f.name, type: f.type || "application/octet-stream", kind: "file", thumb: null };
+  const isHeic = /heic|heif/i.test(f.type) || /\.hei[cf]$/i.test(f.name);
+  if (f.type.startsWith("video/")) out.kind = "video";
+  else if (f.type.startsWith("image/") || isHeic) {
+    try {
+      const img = await decodeImg(f);
+      out.thumb = await toJpeg(img, 480, 0.75);
+      out.kind = "image";
+      if (f.type !== "image/gif" && (isHeic || Math.max(img.width, img.height) > 2000 || f.size > 1.5 * 1048576)) {
+        const b = await toJpeg(img, 2000, 0.85);
+        if (b && (isHeic || b.size < f.size)) { out.blob = b; out.type = "image/jpeg"; out.name = f.name.replace(/\.[^.]+$/, "") + ".jpg"; }
+      }
+    } catch { out.kind = isHeic ? "file" : "image"; }
+  }
+  return out;
+}
+async function uploadOne(f, folderId, onProg) {
+  const p = await prepare(f);
+  const id = doc(collection(db, "files")).id;
+  const base = `files/${S.user.uid}/${id}/`;
+  const ext = ((p.name.match(/\.[^.]+$/) || [""])[0]).toLowerCase().slice(0, 10);
+  const path = base + "o" + ext;
+  const meta = { contentType: p.type, contentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(p.name)}` };
+  await new Promise((res, rej) => {
+    const t = uploadBytesResumable(ref(st, path), p.blob, meta);
+    t.on("state_changed", s => onProg(s.bytesTransferred / s.totalBytes), rej, res);
+  });
+  const url = await getDownloadURL(ref(st, path));
+  let thumbPath = null, thumbUrl = null, thumbSize = 0;
+  if (p.thumb) {
+    thumbPath = base + "t.jpg";
+    await uploadBytes(ref(st, thumbPath), p.thumb, { contentType: "image/jpeg" });
+    thumbUrl = await getDownloadURL(ref(st, thumbPath)); thumbSize = p.thumb.size;
+  }
+  await setDoc(doc(db, "files", id), { name: p.name, folderId, kind: p.kind, type: p.type, size: p.blob.size, thumbSize, path, thumbPath, url, thumbUrl, uploaderUid: S.user.uid, uploaderName: S.me.name, createdAt: serverTimestamp(), deleted: false });
+  setDoc(doc(db, "stats", "usage"), { bytes: increment(p.blob.size + thumbSize), count: increment(1) }, { merge: true }).catch(() => {});
+}
+let uploading = false;
+async function uploadFiles(files) {
+  if (!files.length) return;
+  if (uploading) return toast("이전 업로드가 끝난 뒤 다시 올려주세요.");
+  if (!S.cur) return toast("관리자가 폴더를 먼저 만들어야 합니다.");
+  const big = files.filter(f => f.size > MAX_FILE);
+  files = files.filter(f => f.size <= MAX_FILE);
+  if (big.length) toast(`${big.length}개는 ${fmtSize(MAX_FILE)}를 넘어 제외했습니다.`, 3500);
+  if (!files.length) return;
+  uploading = true;
+  const folderId = S.cur, folderName = S.folders.find(x => x.id === folderId)?.name || "";
+  const panel = document.getElementById("upPanel"); panel.classList.remove("hide");
+  const prog = new Array(files.length).fill(0); let done = 0; const fails = [];
+  const draw = () => {
+    const pct = Math.round(prog.reduce((a, b) => a + b, 0) / files.length * 100);
+    panel.innerHTML = `<div class="row between"><b>${esc(folderName)}에 올리는 중</b><span class="small">${done} / ${files.length}</span></div><div class="bar"><div style="width:${pct}%"></div></div>${fails.length ? `<div class="err">실패 ${fails.length}개</div>` : `<div class="muted small">창을 닫지 마세요</div>`}`;
+  };
+  draw();
+  let next = 0;
+  const worker = async () => {
+    while (next < files.length) {
+      const i = next++;
+      try { await uploadOne(files[i], folderId, v => { prog[i] = v * 0.95; draw(); }); }
+      catch (e) { console.error(e); fails.push(files[i].name); }
+      prog[i] = 1; done++; draw();
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  uploading = false;
+  if (fails.length) {
+    panel.innerHTML = `<div class="row between"><b>완료 (실패 ${fails.length}개)</b><button class="btn sm" id="upX">닫기</button></div><div class="err small" style="margin-top:6px;word-break:break-all">${fails.map(esc).join("<br>")}</div>`;
+    panel.querySelector("#upX").onclick = () => panel.classList.add("hide");
+  } else { panel.classList.add("hide"); toast(`${files.length}개를 올렸습니다.`); }
+}
+function setupDrop() {
+  let hint = null, cnt = 0;
+  const show = on => { if (on && !hint) { hint = document.createElement("div"); hint.className = "drop-hint"; hint.textContent = "여기에 놓으면 업로드됩니다"; document.body.appendChild(hint); } if (!on && hint) { hint.remove(); hint = null; } };
+  window.ondragenter = e => { if (S.view !== "files" || !e.dataTransfer?.types?.includes("Files")) return; e.preventDefault(); cnt++; show(true); };
+  window.ondragleave = () => { cnt = Math.max(0, cnt - 1); if (!cnt) show(false); };
+  window.ondragover = e => { if (S.view === "files") e.preventDefault(); };
+  window.ondrop = e => { if (S.view !== "files") return; e.preventDefault(); cnt = 0; show(false); uploadFiles([...(e.dataTransfer?.files || [])]); };
+}
+
+/* ===== 내 정보 ===== */
+function openMe() {
+  const m = modal(`<h3>내 정보</h3><p>${esc(S.me.name)} <span class="role ${S.me.role}">${S.me.role === "admin" ? "관리자" : "회원"}</span><br><span class="muted small">${esc(S.user.email)}</span></p>
+    <button class="btn" id="nmB">이름 변경</button><button class="btn danger" id="loB">로그아웃</button><button class="btn" data-close>닫기</button><div class="ver">${VERSION}</div>`);
+  m.querySelector("#nmB").onclick = async () => { m.remove(); const n = await promptBox("이름 변경", S.me.name); if (n) { await updateDoc(doc(db, "users", S.user.uid), { name: n }); toast("변경했습니다."); } };
+  m.querySelector("#loB").onclick = () => { m.remove(); signOut(auth); };
+}
+
+/* ===== 관리자 ===== */
+function renderAdmin() {
+  const main = document.getElementById("main");
+  unsub("files");
+  const tabs = [["members", "회원"], ["folders", "폴더"], ["trash", "휴지통"], ["usage", "용량"]];
+  main.innerHTML = `<div class="row between"><button class="btn sm" id="backB">← 파일함</button><b>관리</b></div>
+    <div class="tabs">${tabs.map(([k, l]) => `<button class="tab ${S.adminTab === k ? "on" : ""}" data-t="${k}">${l}</button>`).join("")}</div>
+    <div id="adminBody"></div>`;
+  main.querySelector("#backB").onclick = () => { S.view = "files"; renderView(); };
+  main.querySelector(".tabs").onclick = e => { const t = e.target.closest("[data-t]"); if (!t) return; S.adminTab = t.dataset.t; renderAdmin(); };
+  if (S.adminTab !== "members") unsub("users");
+  renderAdminBody();
+}
+function renderAdminBody() {
+  const body = document.getElementById("adminBody"); if (!body) return;
+  if (S.adminTab === "members") return adminMembers(body);
+  if (S.adminTab === "folders") return adminFolders(body);
+  if (S.adminTab === "trash") return adminTrash(body);
+  if (S.adminTab === "usage") return adminUsage(body);
+}
+
+/* 회원 */
+let allUsers = [];
+function adminMembers(body) {
+  const draw = () => {
+    const ord = { pending: 0, admin: 1, member: 2, blocked: 3 };
+    const us = [...allUsers].sort((a, b) => (ord[a.role] - ord[b.role]) || String(a.name).localeCompare(b.name, "ko"));
+    const label = { pending: "승인 대기", admin: "관리자", member: "회원", blocked: "차단" };
+    const row = u => {
+      const me = u.id === S.user.uid; let act = "";
+      if (!me) {
+        if (u.role === "pending") act = `<button class="btn sm ok" data-a="approve">승인</button><button class="btn sm" data-a="block">거절</button>`;
+        else if (u.role === "member") act = `<button class="btn sm" data-a="block">차단</button><button class="btn sm" data-a="del">삭제</button>`;
+        else if (u.role === "admin") act = `<button class="btn sm" data-a="demote">관리자 해제</button>`;
+        else if (u.role === "blocked") act = `<button class="btn sm" data-a="approve">차단 해제</button><button class="btn sm" data-a="del">삭제</button>`;
+      }
+      return `<div class="item" data-id="${u.id}"><div class="info"><span class="nm">${esc(u.name)}${me ? " (나)" : ""}</span><span class="role ${u.role}">${label[u.role] || u.role}</span><div class="muted small">${esc(u.email)}</div></div><div class="row">${act}</div></div>`;
+    };
+    const pend = us.filter(u => u.role === "pending"), rest = us.filter(u => u.role !== "pending");
+    body.innerHTML = `<button class="btn primary" id="trB" style="width:100%">관리자 양도</button>
+      ${pend.length ? `<div class="section-t">승인 대기 (${pend.length})</div><div class="list">${pend.map(row).join("")}</div>` : ""}
+      <div class="section-t">전체 회원 (${rest.filter(u => u.role !== "blocked").length}명)</div><div class="list">${rest.map(row).join("")}</div>`;
+    body.querySelector("#trB").onclick = openTransfer;
+  };
+  body.onclick = async e => {
+    const b = e.target.closest("[data-a]"); if (!b) return;
+    const u = allUsers.find(x => x.id === b.closest(".item").dataset.id); if (!u) return;
+    const a = b.dataset.a, r = doc(db, "users", u.id);
+    try {
+      if (a === "approve") { await updateDoc(r, { role: "member" }); toast(`${u.name}님을 승인했습니다.`); }
+      if (a === "block" && await confirmBox(`${esc(u.name)}님을 ${u.role === "pending" ? "거절" : "차단"}할까요?`, "확인", true)) await updateDoc(r, { role: "blocked" });
+      if (a === "demote" && await confirmBox(`${esc(u.name)}님의 관리자 권한을 해제하고 일반 회원으로 바꿀까요?`)) await updateDoc(r, { role: "member" });
+      if (a === "del" && await confirmBox(`${esc(u.name)}님을 회원 목록에서 삭제할까요?<br><span class="muted small">올린 파일은 그대로 남습니다. 다시 로그인하면 새로 가입 신청을 하게 됩니다.</span>`, "삭제", true)) await deleteDoc(r);
+    } catch (er) { toast("실패: " + er.code); }
+  };
+  unsub("users");
+  body.innerHTML = `<div class="empty"><div class="spin"></div></div>`;
+  S.unsubs.users = onSnapshot(collection(db, "users"), s => { allUsers = s.docs.map(d => ({ id: d.id, ...d.data() })); if (S.view === "admin" && S.adminTab === "members") draw(); });
+}
+function openTransfer() {
+  const cands = allUsers.filter(u => u.id !== S.user.uid && (u.role === "member" || u.role === "admin"));
+  if (!cands.length) return toast("양도할 수 있는 승인된 회원이 없습니다.");
+  const m = modal(`<h3>관리자 양도</h3>
+    <div><div class="small muted" style="margin-bottom:6px">받을 회원</div>
+    <select id="tgt">${cands.map(u => `<option value="${u.id}">${esc(u.name)}${u.role === "admin" ? " (이미 관리자)" : ""} · ${esc(u.email)}</option>`).join("")}</select></div>
+    <div class="small muted">양도 후 내 권한</div>
+    <label class="opt on"><input type="radio" name="keep" value="keep" checked><div><b>관리자 유지</b><div class="muted small">두 사람 모두 관리자가 됩니다 (공동 관리)</div></div></label>
+    <label class="opt"><input type="radio" name="keep" value="demote"><div><b>일반 회원으로 전환</b><div class="muted small">관리 권한을 완전히 넘기고 나는 일반 회원이 됩니다</div></div></label>
+    <div class="row end"><button class="btn" data-close>취소</button><button class="btn primary" id="goT">양도하기</button></div>`);
+  m.querySelectorAll("input[name=keep]").forEach(r => r.onchange = () => m.querySelectorAll(".opt").forEach(o => o.classList.toggle("on", o.querySelector("input").checked)));
+  m.querySelector("#goT").onclick = async () => {
+    const tid = m.querySelector("#tgt").value, t = cands.find(u => u.id === tid);
+    const keep = m.querySelector("input[name=keep]:checked").value === "keep";
+    const msg = keep ? `${esc(t.name)}님을 관리자로 지정합니다.<br>나도 관리자로 남습니다.` : `${esc(t.name)}님에게 관리자 권한을 넘기고,<br><b>나는 일반 회원으로 바뀝니다.</b><br><span class="muted small">되돌리려면 새 관리자가 다시 양도해야 합니다.</span>`;
+    m.remove();
+    if (!(await confirmBox(msg, "양도", !keep))) return;
+    try {
+      const b = writeBatch(db);
+      b.update(doc(db, "users", tid), { role: "admin" });
+      if (!keep) b.update(doc(db, "users", S.user.uid), { role: "member", transferredTo: tid });
+      await b.commit();
+      toast(keep ? `${t.name}님이 관리자가 되었습니다.` : `관리자 권한을 ${t.name}님에게 넘겼습니다.`, 3000);
+      if (!keep) S.view = "files";
+    } catch (e) { toast("실패: " + e.code); }
+  };
+}
+
+/* 폴더 */
+function adminFolders(body) {
+  body.innerHTML = `<div class="row"><input id="nf" placeholder="새 폴더 이름 (예: 2026 정기회의)"><button class="btn primary" id="addF">추가</button></div>
+    <div class="list" style="margin-top:12px">${S.folders.map((f, i) => `<div class="item" data-id="${f.id}"><div class="info nm">${esc(f.name)}</div><div class="row">
+      <button class="btn sm" data-a="up" ${i === 0 ? "disabled" : ""}>↑</button><button class="btn sm" data-a="down" ${i === S.folders.length - 1 ? "disabled" : ""}>↓</button>
+      <button class="btn sm" data-a="ren">이름</button><button class="btn sm" data-a="del">삭제</button></div></div>`).join("")}</div>`;
+  const add = async () => {
+    const n = body.querySelector("#nf").value.trim(); if (!n) return;
+    const max = Math.max(0, ...S.folders.map(f => f.order || 0));
+    try { await setDoc(doc(collection(db, "folders")), { name: n, order: max + 1, createdAt: serverTimestamp() }); toast("폴더를 만들었습니다."); } catch (e) { toast("실패: " + e.code); }
+  };
+  body.querySelector("#addF").onclick = add;
+  body.querySelector("#nf").onkeydown = e => { if (e.key === "Enter") add(); };
+  body.onclick = async e => {
+    const b = e.target.closest("[data-a]"); if (!b) return;
+    const i = S.folders.findIndex(f => f.id === b.closest(".item").dataset.id), f = S.folders[i];
+    try {
+      if (b.dataset.a === "up" || b.dataset.a === "down") {
+        const o = S.folders[b.dataset.a === "up" ? i - 1 : i + 1]; if (!o) return;
+        const bt = writeBatch(db); bt.update(doc(db, "folders", f.id), { order: o.order || 0 }); bt.update(doc(db, "folders", o.id), { order: f.order || 0 }); await bt.commit();
+      }
+      if (b.dataset.a === "ren") { const n = await promptBox("폴더 이름 변경", f.name); if (n) await updateDoc(doc(db, "folders", f.id), { name: n }); }
+      if (b.dataset.a === "del") {
+        if (S.folders.length <= 1) return toast("폴더는 최소 1개 있어야 합니다.");
+        const s = await getDocs(query(collection(db, "files"), where("folderId", "==", f.id), limit(1)));
+        if (!s.empty) return toast("폴더 안의 파일(휴지통 포함)을 먼저 옮기거나 비워주세요.", 3500);
+        if (await confirmBox(`'${esc(f.name)}' 폴더를 삭제할까요?`, "삭제", true)) await deleteDoc(doc(db, "folders", f.id));
+      }
+    } catch (er) { toast("실패: " + er.code); }
+  };
+}
+
+/* 휴지통 */
+async function hardDelete(f) {
+  for (const p of [f.path, f.thumbPath]) if (p) { try { await deleteObject(ref(st, p)); } catch (e) { if (e.code !== "storage/object-not-found") throw e; } }
+  await deleteDoc(doc(db, "files", f.id));
+  setDoc(doc(db, "stats", "usage"), { bytes: increment(-((f.size || 0) + (f.thumbSize || 0))), count: increment(-1) }, { merge: true }).catch(() => {});
+}
+async function adminTrash(body) {
+  body.innerHTML = `<div class="empty"><div class="spin"></div></div>`;
+  let list;
+  try { list = (await getDocs(query(collection(db, "files"), where("deleted", "==", true)))).docs.map(d => ({ id: d.id, ...d.data() })); }
+  catch (e) { body.innerHTML = `<div class="empty">불러오지 못했습니다 (${e.code})</div>`; return; }
+  const cutoff = Date.now() - TRASH_DAYS * 86400000;
+  const old = list.filter(f => f.deletedAt && tsMs(f.deletedAt) < cutoff);
+  for (const f of old) { try { await hardDelete(f); } catch {} }
+  list = list.filter(f => !old.includes(f)).sort((a, b) => tsMs(b.deletedAt) - tsMs(a.deletedAt));
+  const fname = id => S.folders.find(x => x.id === id)?.name || "(삭제된 폴더)";
+  const draw = () => {
+    body.innerHTML = `<div class="row between"><span class="muted small">${TRASH_DAYS}일이 지나면 자동으로 영구 삭제됩니다</span>${list.length ? `<button class="btn sm danger" id="emptyB">휴지통 비우기</button>` : ""}</div>
+      <div class="list" style="margin-top:10px">${list.map(f => `<div class="item" data-id="${f.id}">${f.thumbUrl ? `<img class="thumb-s" src="${esc(f.thumbUrl)}">` : `<div class="thumb-s" style="display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#777">${esc(extOf(f.name))}</div>`}
+        <div class="info"><div class="nm small">${esc(f.name)}</div><div class="muted small">${esc(fname(f.folderId))} · ${esc(f.deletedBy || "")} 삭제 · ${fmtDate(f.deletedAt)}</div></div>
+        <div class="row"><button class="btn sm" data-a="res">복구</button><button class="btn sm danger" data-a="del">영구삭제</button></div></div>`).join("") || `<div class="empty">휴지통이 비어 있습니다.</div>`}</div>`;
+    const eb = body.querySelector("#emptyB");
+    if (eb) eb.onclick = async () => {
+      if (!(await confirmBox(`${list.length}개를 영구 삭제할까요?<br><b>복구할 수 없습니다.</b>`, "영구 삭제", true))) return;
+      eb.disabled = true; let fail = 0;
+      for (const f of [...list]) { try { await hardDelete(f); list = list.filter(x => x !== f); } catch { fail++; } }
+      toast(fail ? `${fail}개 실패` : "휴지통을 비웠습니다."); draw();
+    };
+  };
+  body.onclick = async e => {
+    const b = e.target.closest("[data-a]"); if (!b) return;
+    const f = list.find(x => x.id === b.closest(".item").dataset.id); if (!f) return;
+    try {
+      if (b.dataset.a === "res") {
+        const folderId = S.folders.find(x => x.id === f.folderId) ? f.folderId : S.folders[0]?.id;
+        await updateDoc(doc(db, "files", f.id), { deleted: false, folderId }); list = list.filter(x => x !== f); toast("복구했습니다."); draw();
+      }
+      if (b.dataset.a === "del" && await confirmBox(`'${esc(f.name)}'을(를) 영구 삭제할까요?<br><b>복구할 수 없습니다.</b>`, "영구 삭제", true)) { await hardDelete(f); list = list.filter(x => x !== f); draw(); }
+    } catch (er) { toast("실패: " + er.code); }
+  };
+  draw();
+}
+
+/* 용량 */
+async function adminUsage(body) {
+  body.innerHTML = `<div class="empty"><div class="spin"></div></div>`;
+  const s = await getDoc(doc(db, "stats", "usage")).catch(() => null);
+  const d = s?.exists() ? s.data() : { bytes: 0, count: 0 };
+  const pct = Math.min(100, (d.bytes || 0) / FREE_BYTES * 100);
+  body.innerHTML = `<div class="card"><div class="row between"><b>저장 공간</b><span>${fmtSize(d.bytes)} / ${fmtSize(FREE_BYTES)}</span></div>
+    <div class="bar" style="height:12px"><div style="width:${pct}%;background:${pct > 90 ? "var(--danger)" : pct > 70 ? "var(--warn)" : "var(--pri)"}"></div></div>
+    <div class="muted small">파일 ${(d.count || 0).toLocaleString()}개 · 무료 범위의 ${pct.toFixed(1)}% 사용 (휴지통 포함)</div>
+    <button class="btn sm" id="recalc" style="margin-top:12px">다시 계산</button></div>`;
+  body.querySelector("#recalc").onclick = async () => {
+    const b = body.querySelector("#recalc"); b.disabled = true; b.textContent = "계산 중…";
+    try {
+      const all = await getDocs(collection(db, "files"));
+      let bytes = 0; all.forEach(x => { const v = x.data(); bytes += (v.size || 0) + (v.thumbSize || 0); });
+      await setDoc(doc(db, "stats", "usage"), { bytes, count: all.size });
+      adminUsage(body);
+    } catch (e) { toast("실패: " + e.code); b.disabled = false; b.textContent = "다시 계산"; }
+  };
+}
+</script>
+</body>
+</html>
