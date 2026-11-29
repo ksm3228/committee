@@ -39,6 +39,20 @@ a{color:var(--pri);cursor:pointer;text-decoration:none}
 header{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--line);padding:10px 14px 0;padding-top:max(10px,env(safe-area-inset-top))}
 .hrow{display:flex;justify-content:space-between;align-items:center;padding-bottom:8px}
 header .chips{padding:0 0 8px}
+.hist{margin:0 0 8px}
+.hist summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--pri);padding:4px 10px;border:1px solid #d6e2fb;background:#f2f6ff;border-radius:16px;user-select:none}
+.hist summary::-webkit-details-marker{display:none}
+.hist summary::before{content:"▸";font-size:11px}
+.hist[open] summary::before{content:"▾"}
+.hist .hist-close,.hist[open] .hist-open{display:none}
+.hist[open] .hist-close{display:inline}
+.hist-body{margin-top:8px;max-height:50vh;overflow:auto;background:#fafbfc;border:1px solid var(--line);border-radius:10px;padding:4px 12px 10px;font-size:14px;line-height:1.5}
+.hist-t{font-weight:700;margin:12px 0 4px;color:var(--text)}
+.hist-row{display:flex;gap:10px;padding:5px 0;border-top:1px dashed #e6e8ec}
+.hist-t+.hist-row{border-top:0}
+.hist-d{flex:0 0 150px;color:var(--pri);font-weight:600;font-size:13px}
+.hist-c{flex:1;min-width:0}
+@media(max-width:520px){.hist-row{flex-direction:column;gap:0}.hist-d{flex:none}}
 header .title{font-weight:700;font-size:17px}
 .hver{font-size:11px;font-weight:400;color:var(--muted);margin-left:6px}
 .hdr-r{display:flex;gap:6px;align-items:center}
@@ -159,7 +173,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v2.8";
+const VERSION = "v2.9";
 const SITE_TITLE = "위원회 자료실";
 const FREE_BYTES = 5 * 1024 ** 3;       // 무료 저장 용량 기준 5GB
 const MAX_FILE = 100 * 1024 * 1024;     // 파일당 최대 100MB
@@ -345,7 +359,7 @@ function renderMain() {
   app.innerHTML = `
   <header id="hdr"><div class="hrow"><div class="title">${SITE_TITLE}<span class="hver">${VERSION}</span></div><div class="hdr-r">
     ${amAdmin() ? `<button class="icon-btn" id="adminBtn">관리<span id="pBadge" class="badge hide"></span></button>` : ""}
-    <button class="icon-btn" id="meBtn"></button></div></div><div class="chips" id="chips"></div></header>
+    <button class="icon-btn" id="meBtn"></button></div></div>${historyHTML()}<div class="chips" id="chips"></div></header>
   <main id="main"></main>
   <input type="file" id="fileInput" multiple hidden>
   <div id="upPanel" class="up-panel hide"></div>`;
@@ -379,6 +393,45 @@ function renderMain() {
   renderView();
 }
 function updateHeader() { const b = document.getElementById("meBtn"); if (b) b.textContent = S.me?.name || "내 정보"; }
+
+/* ===== 이전 사역 내역 (제목 아래, 기본 접힘) ===== */
+const HISTORY = [
+  ["이전 사역들", [
+    "2022년 : 아버지학교",
+    "2023년 : 나로학교"]],
+  ["2024년 가정상담위원회 사역", [
+    "4월10월(수;22대 총선) : 가정상담위원회 리트릿 (영천 서원농원)",
+    "5월3일(금) : 가정상담위원회 금요기폭 헌신예배 (온누리교회 이기원 목사님)",
+    "6월15일(토)~7월6일(토) : 청소년 부모학교 감정코칭 (4주간, 김미화 교수님)",
+    "8월15일(목;광복절) : 워킹토킹 (경산중앙교회)",
+    "11월23일(토) : 부부행복컨퍼런스 (이의수 목사님, 안민 교수님, 문대원 목사님)",
+    "12월15일(일) : 가정상담위원회 연말모임 (차콜우드)"]],
+  ["2025년 가정상담위원회 사역", [
+    "3월13일~6월26일(목) : 독서심리상담사 교육 (15주간)",
+    "4월5일 : 가정상담위원회 리트릿 (영천 블루썸 와이너리)",
+    "5월9일 : 가정상담위원회 금요기폭 헌신예배 (강사;문성일 목사님)",
+    "8월23일~9월20일(토) : 아버지학교 (5주간, 교육관403호, 16:00~21:30)",
+    "8월5일 : 동신상담센터 창립감사예배 및 창립총회 (비전관302호)",
+    "10월11일(토) : 워킹토킹 (경산중앙교회)",
+    "12월7일(일) : 가정상담위원회 연말모임 (도시별장)"]],
+  ["2026년 가정상담위원회 사역", [
+    "1월11일(일) : 동신상담센터 개소식 (은혜관 5층)",
+    "1월17일(토) : 가정상담위원회 부부행복특강 15:00 (박성덕 소장,사랑홀)",
+    "4월11일(토) : 가정상담위원회 리트릿 (영천 블루썸 와이너리)",
+    "5월8일(금) : 가정상담위원회 금요기폭 헌신예배 (오원웅 목사님)",
+    "8월22일(토),29일(토) : 연합청소년부모학교 (김재환교수,사랑홀&이성근선교사,사랑홀)",
+    "9월11일(금) : 회복과 은혜의 콘서트 (박종호성악가,생명홀)",
+    "11월7일~11월28일(토) : 어머니학교 (4주간, 비전관 기쁨홀, 13:00~17:00)",
+    "12월6일(일) : 가정상담위원회 연말모임 (하늘아래첫집산장)"]]
+];
+function historyHTML() {
+  return `<details class="hist"><summary><span class="hist-open">이전 사역 펼쳐보기</span><span class="hist-close">이전 사역 접기</span></summary><div class="hist-body">${
+    HISTORY.map(([t, items]) => `<div class="hist-t">[${esc(t)}]</div>${items.map(line => {
+      const i = line.indexOf(" : ");
+      return `<div class="hist-row"><span class="hist-d">${esc(line.slice(0, i))}</span><span class="hist-c">${esc(line.slice(i + 3))}</span></div>`;
+    }).join("")}`).join("")
+  }</div></details>`;
+}
 
 /* ===== 행사 없이 올라간 예전 파일 → 올해 "미분류" 행사로 이동 (관리자 1회) ===== */
 let migrating = false;
