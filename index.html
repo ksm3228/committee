@@ -139,7 +139,7 @@ import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, qu
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v1.2";
+const VERSION = "v1.3";
 const SITE_TITLE = "위원회 자료실";
 const FREE_BYTES = 5 * 1024 ** 3;       // 무료 저장 용량 기준 5GB
 const MAX_FILE = 100 * 1024 * 1024;     // 파일당 최대 100MB
@@ -334,11 +334,41 @@ function renderMain() {
     if (!S.folders.find(f => f.id === S.cur)) { const sv = LS.get("folder"); selectFolder(S.folders.find(f => f.id === sv) ? sv : (S.folders[0]?.id || null)); }
     if (S.view === "files") renderView(); else if (S.adminTab === "folders") renderAdminBody();
   });
+  if (amAdmin()) migrateOrphans();
   S.unsubs.years = onSnapshot(collection(db, "years"), s => { S.years = s.docs.map(d => ({ id: d.id, ...d.data() })); if (S.view === "files") { drawSide(); refreshContent(); } });
   S.unsubs.events = onSnapshot(collection(db, "events"), s => { S.events = s.docs.map(d => ({ id: d.id, ...d.data() })); if (S.view === "files") { drawSide(); refreshContent(); } });
   renderView();
 }
 function updateHeader() { const b = document.getElementById("meBtn"); if (b) b.textContent = S.me?.name || "내 정보"; }
+
+/* ===== 행사 없이 올라간 예전 파일 → 올해 "미분류" 행사로 이동 (관리자 1회) ===== */
+let migrating = false;
+async function migrateOrphans() {
+  if (migrating) return; migrating = true;
+  try {
+    const fs = await getDocs(collection(db, "files"));
+    const orphans = fs.docs.filter(d => !d.data().eventId);
+    if (!orphans.length) return;
+    const [fd, yd, ed] = await Promise.all([getDocs(collection(db, "folders")), getDocs(collection(db, "years")), getDocs(collection(db, "events"))]);
+    const folderIds = fd.docs.map(d => d.id);
+    const years = yd.docs.map(d => ({ id: d.id, ...d.data() })), events = ed.docs.map(d => ({ id: d.id, ...d.data() }));
+    const yr = new Date().getFullYear();
+    const groups = {};
+    orphans.forEach(d => { const f = folderIds.includes(d.data().folderId) ? d.data().folderId : folderIds[0]; (groups[f] = groups[f] || []).push(d); });
+    for (const [fid, docs] of Object.entries(groups)) {
+      if (!fid || fid === "undefined") continue;
+      let y = years.find(x => x.folderId === fid && x.year === yr);
+      if (!y) { const r = doc(collection(db, "years")); y = { id: r.id }; await setDoc(r, { folderId: fid, year: yr, createdBy: S.user.uid, createdAt: serverTimestamp() }); }
+      let ev = events.find(x => x.yearId === y.id && x.title === "미분류");
+      if (!ev) { const r = doc(collection(db, "events")); ev = { id: r.id }; await setDoc(r, { folderId: fid, yearId: y.id, title: "미분류", createdBy: S.user.uid, createdAt: serverTimestamp() }); }
+      const b = writeBatch(db);
+      docs.forEach(d => b.update(d.ref, { eventId: ev.id, folderId: fid }));
+      await b.commit();
+    }
+    toast(`예전 파일 ${orphans.length}개를 ${yr}년 '미분류' 행사로 옮겼습니다.`, 3500);
+  } catch (e) { console.error("migrate", e); }
+  finally { migrating = false; }
+}
 
 /* ===== 탐색: 폴더 › 연도 › 행사 ===== */
 const LS = { get(k) { try { return JSON.parse(localStorage.getItem("ca_" + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem("ca_" + k, JSON.stringify(v)); } catch {} } };
