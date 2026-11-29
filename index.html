@@ -148,7 +148,7 @@ import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, qu
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v2.1";
+const VERSION = "v2.2";
 const SITE_TITLE = "위원회 자료실";
 const FREE_BYTES = 5 * 1024 ** 3;       // 무료 저장 용량 기준 5GB
 const MAX_FILE = 100 * 1024 * 1024;     // 파일당 최대 100MB
@@ -344,14 +344,18 @@ function renderMain() {
   } else S.view = "files";
   document.getElementById("fileInput").onchange = e => { uploadFiles([...e.target.files]); e.target.value = ""; };
   setupDrop();
+  S.foldersLoaded = false;
+  const loadErr = (what, e) => { console.error(what, e); const c = document.getElementById("content"); if (c) c.innerHTML = `<div class="empty">${what}을(를) 불러오지 못했습니다.<br><span class="small">(${esc(e.code || e.message)})</span><br><br><button class="btn primary" onclick="location.reload()">새로고침</button></div>`; };
+  setTimeout(() => { if (!S.foldersLoaded && S.view === "files") loadErr("폴더 목록", { code: "응답 없음" }); }, 12000);
   S.unsubs.folders = onSnapshot(collection(db, "folders"), s => {
+    S.foldersLoaded = true;
     S.folders = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order || 0) - (b.order || 0));
     if (S.cur !== "ALL" && !S.folders.find(f => f.id === S.cur)) selectFolder("ALL");
     if (S.view === "files") renderView(); else if (S.adminTab === "folders") renderAdminBody();
-  });
+  }, e => loadErr("폴더 목록", e));
   if (amAdmin()) migrateOrphans();
-  S.unsubs.years = onSnapshot(collection(db, "years"), s => { S.years = s.docs.map(d => ({ id: d.id, ...d.data() })); if (S.view === "files") { drawSide(); refreshContent(); } });
-  S.unsubs.events = onSnapshot(collection(db, "events"), s => { S.events = s.docs.map(d => ({ id: d.id, ...d.data() })); if (S.view === "files") { drawSide(); refreshContent(); } });
+  S.unsubs.years = onSnapshot(collection(db, "years"), s => { S.years = s.docs.map(d => ({ id: d.id, ...d.data() })); if (S.view === "files") { drawSide(); refreshContent(); } }, e => loadErr("연도 목록", e));
+  S.unsubs.events = onSnapshot(collection(db, "events"), s => { S.events = s.docs.map(d => ({ id: d.id, ...d.data() })); if (S.view === "files") { drawSide(); refreshContent(); } }, e => loadErr("행사 목록", e));
   renderView();
 }
 function updateHeader() { const b = document.getElementById("meBtn"); if (b) b.textContent = S.me?.name || "내 정보"; }
@@ -587,7 +591,7 @@ function drawContent() {
   const c = document.getElementById("content"); if (!c) return;
   const ev = curEventObj();
   S.renderedKey = contentKey();
-  if (!S.cur) { unsub("files"); c.innerHTML = `<div class="empty">폴더가 없습니다.</div>`; return; }
+  if (!S.cur) { unsub("files"); c.innerHTML = S.foldersLoaded ? `<div class="empty">폴더가 없습니다.</div>` : `<div class="empty"><div class="spin"></div></div>`; return; }
   let crumb;
   if (ev) { const y = S.years.find(x => x.id === ev.yearId); crumb = `<div class="crumb"><span class="muted">${y ? y.year : ""} ›</span> <b>${esc(ev.title)}</b></div>${canEditNode(ev) ? `<button class="mini" data-a="evMenu">⋯</button>` : ""}`; }
   else crumb = `<div class="crumb"><b>${S.cur === "ALL" ? "전체 파일" : esc(S.folders.find(f => f.id === S.cur)?.name || "") + " 전체"}</b> <span class="muted small">최근 올린 순</span></div>`;
@@ -630,7 +634,7 @@ function subscribeFiles() {
     S.hasMore = !ev && all && s.size >= S.allLimit;
     S.files = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(f => !f.deleted).sort((a, b) => tsMs(b.createdAt) - tsMs(a.createdAt));
     drawList();
-  }, e => { console.error(e); toast("목록을 불러오지 못했습니다."); });
+  }, e => { console.error(e); const b = document.getElementById("list"); if (b) b.innerHTML = `<div class="empty">파일 목록을 불러오지 못했습니다.<br><span class="small">(${esc(e.code || e.message)})</span></div>`; });
   S.unsubs.files = () => { u(); subKey = null; };
 }
 const isMedia = f => f.kind === "image" || f.kind === "video";
