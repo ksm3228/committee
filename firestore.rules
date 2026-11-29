@@ -1,0 +1,74 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
+    function cfgPath() { return /databases/$(database)/documents/config/app; }
+    function hasDoc() { return signedIn() && exists(userPath(request.auth.uid)); }
+    function myRole() { return get(userPath(request.auth.uid)).data.role; }
+    function approved() { return hasDoc() && myRole() in ['member', 'admin']; }
+    function isAdmin() { return hasDoc() && myRole() == 'admin'; }
+
+    // 최초 가입자 = 관리자 지정용
+    match /config/app {
+      allow read: if signedIn();
+      allow create: if signedIn() && !exists(cfgPath())
+        && getAfter(userPath(request.auth.uid)).data.role == 'admin';
+      allow update, delete: if false;
+    }
+
+    match /users/{uid} {
+      allow read: if approved() || (signedIn() && request.auth.uid == uid);
+      allow create: if signedIn() && request.auth.uid == uid && (
+        request.resource.data.role == 'pending' ||
+        (request.resource.data.role == 'admin' && !exists(cfgPath()) && existsAfter(cfgPath()))
+      );
+      allow update: if
+        // 본인 이름 변경
+        (signedIn() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']))
+        // 관리자가 다른 회원 권한 변경 (승인·차단·관리자 지정/해제)
+        || (isAdmin() && request.auth.uid != uid)
+        // 관리자가 양도하며 본인을 일반 회원으로 전환 (받는 사람이 관리자가 되는 경우만)
+        || (isAdmin() && request.auth.uid == uid
+          && request.resource.data.role == 'member'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'transferredTo'])
+          && request.resource.data.transferredTo != uid
+          && getAfter(userPath(request.resource.data.transferredTo)).data.role == 'admin');
+      allow delete: if isAdmin() && request.auth.uid != uid;
+    }
+
+    match /folders/{id} {
+      allow read: if approved();
+      allow write: if isAdmin();
+    }
+
+    // 연도·행사: 승인 회원 누구나 추가, 수정·삭제는 관리자 또는 만든 사람
+    match /years/{id} {
+      allow read: if approved();
+      allow create: if approved() && request.resource.data.createdBy == request.auth.uid;
+      allow update, delete: if isAdmin() || (approved() && resource.data.createdBy == request.auth.uid);
+    }
+    match /events/{id} {
+      allow read: if approved();
+      allow create: if approved() && request.resource.data.createdBy == request.auth.uid;
+      allow update, delete: if isAdmin() || (approved() && resource.data.createdBy == request.auth.uid);
+    }
+
+    match /files/{id} {
+      allow read: if approved();
+      allow create: if approved()
+        && request.resource.data.uploaderUid == request.auth.uid
+        && request.resource.data.deleted == false;
+      allow update: if isAdmin() || (approved()
+        && resource.data.uploaderUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'folderId', 'eventId', 'deleted', 'deletedAt', 'deletedBy']));
+      allow delete: if isAdmin();
+    }
+
+    match /stats/{id} {
+      allow read, create, update: if approved();
+      allow delete: if false;
+    }
+  }
+}

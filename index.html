@@ -90,6 +90,44 @@ main{max-width:1100px;margin:0 auto;padding:12px 12px 100px}
 @keyframes sp{to{transform:rotate(360deg)}}
 .ver{font-size:11px;color:#aaa;text-align:center;margin-top:20px}
 @media(min-width:700px){.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}}
+.browser{display:flex;gap:14px;align-items:flex-start;margin-top:6px}
+.side{width:220px;flex:0 0 220px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px;position:sticky;top:64px;max-height:calc(100vh - 80px);overflow:auto}
+.content{flex:1;min-width:0}
+.side-head{display:flex;justify-content:space-between;align-items:center;padding:4px 8px 8px;font-size:14px}
+.yr-row{display:flex;align-items:center;gap:6px;padding:9px 8px;border-radius:8px;cursor:pointer;font-weight:700}
+.yr-row:hover{background:#f2f4f7}
+.caret{width:14px;color:var(--muted);font-size:12px}
+.yr-t{flex:1}.cnt{font-size:12px;color:var(--muted);font-weight:400}
+.mini{border:0;background:none;color:var(--muted);padding:2px 8px;border-radius:6px;font-size:17px;line-height:1}
+.mini:hover{background:#eceff3}
+.evs{padding:2px 0 6px 18px;display:flex;flex-direction:column;gap:2px}
+.ev{padding:8px 10px;border-radius:8px;cursor:pointer;font-size:14px;word-break:break-all}
+.ev:hover{background:#f2f4f7}.ev.on{background:var(--text);color:#fff}
+.add-ev,.add-yr{border:1px dashed #cfd4dc;background:none;border-radius:8px;padding:7px 10px;color:var(--muted);font-size:13px;text-align:left;margin-top:4px;width:100%}
+.add-yr{margin-top:8px}
+.side-dim,.side-toggle{display:none}
+.crumb-bar{display:flex;align-items:center;gap:8px;margin-bottom:2px;min-height:36px}
+.crumb{flex:1;font-size:17px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sec-t{font-size:13px;color:var(--muted);font-weight:600;margin:12px 2px 6px}
+.flist{background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.frow{display:flex;align-items:center;gap:10px;padding:7px 8px 7px 10px;border-top:1px solid var(--line);cursor:pointer;min-height:42px}
+.frow:first-child{border-top:0}.frow:hover{background:#f8f9fb}
+.frow .ext{flex:0 0 auto;font-size:10px;font-weight:700;color:#fff;background:#8a94a6;border-radius:5px;padding:3px 0;width:38px;text-align:center}
+.ext.pdf{background:#e0453a}.ext.hwp{background:#1e88c7}.ext.doc{background:#2f6fed}.ext.xls{background:#1f9d55}.ext.ppt{background:#e8710a}
+.fr-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.fr-meta{flex:0 0 auto;font-size:12px;color:var(--muted);white-space:nowrap}
+.frow .chk{display:none;width:20px;height:20px;border-radius:50%;border:2px solid #c5cad3;flex:0 0 auto;position:relative}
+.selmode .frow .chk{display:block}
+.frow.sel{background:#eef3ff}.frow.sel .chk{background:var(--pri);border-color:var(--pri)}
+.frow.sel .chk::after{content:"✓";color:#fff;font-size:12px;position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+@media(max-width:759px){
+ .browser{display:block}
+ .side{position:fixed;top:0;left:0;bottom:0;z-index:30;width:78%;max-width:300px;border-radius:0 14px 14px 0;max-height:none;transform:translateX(-105%);transition:transform .2s;padding-top:max(10px,env(safe-area-inset-top))}
+ .side.open{transform:none;box-shadow:4px 0 20px rgba(0,0,0,.15)}
+ .side-dim.show{display:block;position:fixed;inset:0;z-index:29;background:rgba(0,0,0,.3)}
+ .side-toggle{display:inline-block}
+ .fr-meta .who{display:none}
+}
 </style>
 </head>
 <body>
@@ -101,7 +139,7 @@ import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, qu
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v1.1";
+const VERSION = "v1.2";
 const SITE_TITLE = "위원회 자료실";
 const FREE_BYTES = 5 * 1024 ** 3;       // 무료 저장 용량 기준 5GB
 const MAX_FILE = 100 * 1024 * 1024;     // 파일당 최대 100MB
@@ -126,7 +164,7 @@ const auth = getAuth(fb);
 const db = getFirestore(fb);
 const st = getStorage(fb);
 
-const S = { user:null, me:null, folders:[], cur:null, files:[], sel:new Set(), selMode:false, search:"", view:"files", adminTab:"members", unsubs:{}, pendingName:null, mainReady:false, pendingCount:0 };
+const S = { user:null, me:null, folders:[], years:[], events:[], cur:null, curEvent:null, expanded:new Set(), sideOpen:false, renderedKey:null, files:[], sel:new Set(), selMode:false, search:"", view:"files", adminTab:"members", unsubs:{}, pendingName:null, mainReady:false, pendingCount:0 };
 const isKakao = /KAKAOTALK/i.test(navigator.userAgent);
 const amAdmin = () => S.me?.role === "admin";
 const canEdit = f => amAdmin() || f.uploaderUid === S.user?.uid;
@@ -253,7 +291,7 @@ onAuthStateChanged(auth, async u => {
     if (!S.mainReady || prev !== role) renderMain(); else updateHeader();
   }, () => renderWaiting());
 });
-function unsubMainListeners() { ["folders","files","pending","users"].forEach(unsub); }
+function unsubMainListeners() { ["folders","years","events","files","pending","users"].forEach(unsub); }
 
 function renderWaiting() {
   const r = S.me?.role;
@@ -293,69 +331,213 @@ function renderMain() {
   setupDrop();
   S.unsubs.folders = onSnapshot(collection(db, "folders"), s => {
     S.folders = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order || 0) - (b.order || 0));
-    if (!S.folders.find(f => f.id === S.cur)) S.cur = S.folders[0]?.id || null;
+    if (!S.folders.find(f => f.id === S.cur)) { const sv = LS.get("folder"); selectFolder(S.folders.find(f => f.id === sv) ? sv : (S.folders[0]?.id || null)); }
     if (S.view === "files") renderView(); else if (S.adminTab === "folders") renderAdminBody();
   });
+  S.unsubs.years = onSnapshot(collection(db, "years"), s => { S.years = s.docs.map(d => ({ id: d.id, ...d.data() })); if (S.view === "files") { drawSide(); refreshContent(); } });
+  S.unsubs.events = onSnapshot(collection(db, "events"), s => { S.events = s.docs.map(d => ({ id: d.id, ...d.data() })); if (S.view === "files") { drawSide(); refreshContent(); } });
   renderView();
 }
 function updateHeader() { const b = document.getElementById("meBtn"); if (b) b.textContent = S.me?.name || "내 정보"; }
 
+/* ===== 탐색: 폴더 › 연도 › 행사 ===== */
+const LS = { get(k) { try { return JSON.parse(localStorage.getItem("ca_" + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem("ca_" + k, JSON.stringify(v)); } catch {} } };
+const canEditNode = n => amAdmin() || (n && n.createdBy === S.user?.uid);
+const yearsOf = fid => S.years.filter(y => y.folderId === fid).sort((a, b) => b.year - a.year);
+const eventsOf = yid => S.events.filter(e => e.yearId === yid).sort((a, b) => tsMs(a.createdAt) - tsMs(b.createdAt));
+const curEventObj = () => { const e = S.events.find(x => x.id === S.curEvent); return e && e.folderId === S.cur ? e : null; };
+const isWide = () => matchMedia("(min-width:760px)").matches;
+const pathOf = evId => { const e = S.events.find(x => x.id === evId); if (!e) return "(삭제된 행사)"; const y = S.years.find(x => x.id === e.yearId); const f = S.folders.find(x => x.id === e.folderId); return `${f ? f.name : ""} › ${y ? y.year : ""} › ${e.title}`; };
+const extCls = n => { const e = extOf(n).toLowerCase(); return e === "pdf" ? "pdf" : /^hw/.test(e) ? "hwp" : /^doc/.test(e) ? "doc" : /^(xls|csv)/.test(e) ? "xls" : /^ppt/.test(e) ? "ppt" : ""; };
+window.addEventListener("resize", () => { if (S.view === "files") drawSide(); });
+
+function selectFolder(fid) {
+  S.cur = fid; if (fid) LS.set("folder", fid);
+  S.curEvent = fid ? LS.get("ev_" + fid) : null;
+  S.sel.clear(); S.selMode = false; S.search = "";
+  if (!isWide() && !S.curEvent) S.sideOpen = true;
+}
 function renderView() {
   const main = document.getElementById("main"); if (!main) return;
   if (S.view === "admin" && amAdmin()) return renderAdmin();
   unsub("users");
-  S.view = "files";
-  main.innerHTML = `
-    <div class="chips" id="chips"></div>
-    <div class="toolbar"><input id="search" placeholder="파일명 검색" value="${esc(S.search)}"><button class="btn" id="selBtn">${S.selMode ? "취소" : "선택"}</button></div>
-    <div id="grid" class="grid ${S.selMode ? "selmode" : ""}"></div>
-    <div id="selBar" class="selbar ${S.selMode ? "" : "hide"}"></div>
-    <button class="fab ${S.selMode ? "hide" : ""}" id="upBtn">＋ 올리기</button>`;
-  drawChips();
-  document.getElementById("search").oninput = e => { S.search = e.target.value; drawGrid(); };
-  document.getElementById("selBtn").onclick = () => { S.selMode = !S.selMode; S.sel.clear(); renderView(); };
-  document.getElementById("upBtn").onclick = () => {
-    if (!S.cur) return toast("관리자가 폴더를 먼저 만들어야 합니다.");
-    document.getElementById("fileInput").click();
-  };
-  subscribeFiles();
+  S.view = "files"; S.renderedKey = null;
+  main.innerHTML = `<div class="chips" id="chips"></div>
+    <div class="browser"><aside id="side" class="side"></aside><div class="side-dim" id="sideDim"></div><section class="content" id="content"></section></div>`;
+  document.getElementById("sideDim").onclick = () => { S.sideOpen = false; drawSide(); };
+  document.getElementById("side").onclick = onSideClick;
+  document.getElementById("content").onclick = onContentClick;
+  drawChips(); drawSide(); drawContent();
 }
 function drawChips() {
   const c = document.getElementById("chips"); if (!c) return;
   c.innerHTML = S.folders.map(f => `<button class="chip ${f.id === S.cur ? "on" : ""}" data-id="${f.id}">${esc(f.name)}</button>`).join("") || `<span class="muted small">폴더가 없습니다</span>`;
-  c.onclick = e => { const b = e.target.closest(".chip"); if (!b || b.dataset.id === S.cur) return; S.cur = b.dataset.id; S.sel.clear(); drawChips(); subscribeFiles(); };
+  c.onclick = e => { const b = e.target.closest(".chip"); if (!b || b.dataset.id === S.cur) return; selectFolder(b.dataset.id); drawChips(); drawSide(); drawContent(); };
 }
-let subscribedFolder = null;
+function drawSide() {
+  const side = document.getElementById("side"); if (!side) return;
+  const mob = !isWide();
+  side.classList.toggle("open", mob && S.sideOpen);
+  document.getElementById("sideDim")?.classList.toggle("show", mob && S.sideOpen);
+  if (!S.cur) { side.innerHTML = `<div class="muted small" style="padding:10px">폴더가 없습니다</div>`; return; }
+  const ys = yearsOf(S.cur), ev = curEventObj();
+  if (ev) S.expanded.add(ev.yearId);
+  if (ys.length && !ys.some(y => S.expanded.has(y.id))) S.expanded.add(ys[0].id);
+  side.innerHTML = `<div class="side-head"><b>연도 · 행사</b>${mob ? `<button class="mini" data-a="closeSide">✕</button>` : ""}</div>
+    ${ys.map(y => {
+      const exp = S.expanded.has(y.id), evs = eventsOf(y.id);
+      return `<div class="yr"><div class="yr-row" data-y="${y.id}"><span class="caret">${exp ? "▾" : "▸"}</span><span class="yr-t">${y.year}</span><span class="cnt">${evs.length}</span>${canEditNode(y) ? `<button class="mini" data-a="yearMenu" data-y="${y.id}">⋯</button>` : ""}</div>
+        ${exp ? `<div class="evs">${evs.map(e => `<div class="ev ${e.id === S.curEvent ? "on" : ""}" data-e="${e.id}">${esc(e.title)}</div>`).join("")}<button class="add-ev" data-a="addEvent" data-y="${y.id}">＋ 행사 추가</button></div>` : ""}</div>`;
+    }).join("")}
+    <button class="add-yr" data-a="addYear">＋ 연도 추가</button>`;
+}
+async function onSideClick(e) {
+  const a = e.target.closest("[data-a]");
+  if (a) {
+    const act = a.dataset.a, yid = a.dataset.y;
+    if (act === "closeSide") { S.sideOpen = false; drawSide(); }
+    if (act === "addYear") addYear();
+    if (act === "addEvent") addEvent(yid);
+    if (act === "yearMenu") yearMenu(S.years.find(y => y.id === yid));
+    return;
+  }
+  const ev = e.target.closest("[data-e]");
+  if (ev) return openEvent(ev.dataset.e);
+  const yr = e.target.closest("[data-y]");
+  if (yr) { const id = yr.dataset.y; S.expanded.has(id) ? S.expanded.delete(id) : S.expanded.add(id); drawSide(); }
+}
+function openEvent(id) {
+  S.curEvent = id; LS.set("ev_" + S.cur, id);
+  S.sel.clear(); S.selMode = false; S.search = "";
+  if (!isWide()) S.sideOpen = false;
+  drawSide(); drawContent();
+}
+const yearOk = v => /^\d{4}$/.test((v || "").trim());
+async function addYear() {
+  const v = await promptBox("연도 추가", String(new Date().getFullYear()), "예: 2026");
+  if (!v) return;
+  if (!yearOk(v)) return toast("4자리 연도를 입력하세요.");
+  const n = parseInt(v, 10);
+  if (yearsOf(S.cur).some(y => y.year === n)) return toast("이미 있는 연도입니다.");
+  try { const r = doc(collection(db, "years")); S.expanded.add(r.id); await setDoc(r, { folderId: S.cur, year: n, createdBy: S.user.uid, createdAt: serverTimestamp() }); }
+  catch (er) { toast("실패: " + er.code); }
+}
+async function addEvent(yid) {
+  const t = await promptBox("행사 추가", "", "예: 정기총회, 송년회");
+  if (!t) return;
+  try { const r = doc(collection(db, "events")); S.expanded.add(yid); const p = setDoc(r, { folderId: S.cur, yearId: yid, title: t, createdBy: S.user.uid, createdAt: serverTimestamp() }); openEvent(r.id); await p; }
+  catch (er) { toast("실패: " + er.code); }
+}
+function yearMenu(y) {
+  if (!y) return;
+  const m = modal(`<h3>${y.year}년</h3><button class="btn" data-k="ren">연도 수정</button><button class="btn danger" data-k="del">연도 삭제</button><button class="btn" data-close>닫기</button>`);
+  m.addEventListener("click", async e => {
+    const k = e.target.closest("[data-k]")?.dataset.k; if (!k) return; m.remove();
+    try {
+      if (k === "ren") {
+        const v = await promptBox("연도 수정", String(y.year)); if (!v) return;
+        if (!yearOk(v)) return toast("4자리 연도를 입력하세요.");
+        const n = parseInt(v, 10);
+        if (yearsOf(y.folderId).some(x => x.year === n && x.id !== y.id)) return toast("이미 있는 연도입니다.");
+        await updateDoc(doc(db, "years", y.id), { year: n });
+      }
+      if (k === "del") {
+        if (S.events.some(ev => ev.yearId === y.id)) return toast("연도 안의 행사를 먼저 삭제하세요.");
+        if (await confirmBox(`${y.year}년을 삭제할까요?`, "삭제", true)) await deleteDoc(doc(db, "years", y.id));
+      }
+    } catch (er) { toast("실패: " + er.code); }
+  });
+}
+function eventMenu(ev) {
+  if (!ev) return;
+  const m = modal(`<h3>${esc(ev.title)}</h3><button class="btn" data-k="ren">행사 이름 변경</button><button class="btn danger" data-k="del">행사 삭제</button><button class="btn" data-close>닫기</button>`);
+  m.addEventListener("click", async e => {
+    const k = e.target.closest("[data-k]")?.dataset.k; if (!k) return; m.remove();
+    try {
+      if (k === "ren") { const t = await promptBox("행사 이름 변경", ev.title); if (t && t !== ev.title) await updateDoc(doc(db, "events", ev.id), { title: t }); }
+      if (k === "del") {
+        const s = await getDocs(query(collection(db, "files"), where("eventId", "==", ev.id), limit(1)));
+        if (!s.empty) return toast("행사 안의 파일(휴지통 포함)을 먼저 옮기거나 비워주세요.", 3500);
+        if (await confirmBox(`'${esc(ev.title)}' 행사를 삭제할까요?`, "삭제", true)) { await deleteDoc(doc(db, "events", ev.id)); S.curEvent = null; drawSide(); drawContent(); }
+      }
+    } catch (er) { toast("실패: " + er.code); }
+  });
+}
+function contentKey() { const ev = curEventObj(); if (!ev) return "none:" + S.cur + ":" + yearsOf(S.cur).length; const y = S.years.find(x => x.id === ev.yearId); return ev.id + "|" + ev.title + "|" + (y ? y.year : ""); }
+function refreshContent() { if (contentKey() !== S.renderedKey) drawContent(); }
+function drawContent() {
+  const c = document.getElementById("content"); if (!c) return;
+  const ev = curEventObj();
+  S.renderedKey = contentKey();
+  if (!ev) {
+    unsub("files");
+    const hasYears = yearsOf(S.cur).length;
+    c.innerHTML = `<div class="crumb-bar"><button class="btn sm side-toggle" data-a="openSide">☰ 연도 · 행사 보기</button></div>
+      <div class="empty">${!S.cur ? "폴더가 없습니다." : hasYears ? "연도를 눌러 행사를 선택하세요." : "<b>＋ 연도 추가</b>로 연도를 만들고,<br>연도 안에 행사를 추가하세요."}</div>`;
+    return;
+  }
+  const y = S.years.find(x => x.id === ev.yearId);
+  c.innerHTML = `<div class="crumb-bar"><button class="btn sm side-toggle" data-a="openSide">☰</button>
+      <div class="crumb"><span class="muted">${y ? y.year : ""} ›</span> <b>${esc(ev.title)}</b></div>${canEditNode(ev) ? `<button class="mini" data-a="evMenu">⋯</button>` : ""}</div>
+    <div class="toolbar"><input id="search" placeholder="파일명 검색" value="${esc(S.search)}"><button class="btn" id="selBtn">${S.selMode ? "취소" : "선택"}</button></div>
+    <div id="list"></div>
+    <div id="selBar" class="selbar ${S.selMode ? "" : "hide"}"></div>
+    <button class="fab ${S.selMode ? "hide" : ""}" id="upBtn">＋ 올리기</button>`;
+  document.getElementById("search").oninput = e => { S.search = e.target.value; drawList(); };
+  document.getElementById("selBtn").onclick = () => setSelMode(!S.selMode);
+  document.getElementById("upBtn").onclick = () => document.getElementById("fileInput").click();
+  subscribeFiles();
+}
+function setSelMode(on) {
+  S.selMode = on; S.sel.clear();
+  const b = document.getElementById("selBtn"); if (b) b.textContent = on ? "취소" : "선택";
+  document.getElementById("selBar")?.classList.toggle("hide", !on);
+  document.getElementById("upBtn")?.classList.toggle("hide", on);
+  drawList();
+}
+function onContentClick(e) {
+  const a = e.target.closest("[data-a]")?.dataset.a;
+  if (a === "openSide") { S.sideOpen = true; drawSide(); }
+  if (a === "evMenu") eventMenu(curEventObj());
+}
+let subscribedEvent = null;
 function subscribeFiles() {
-  if (subscribedFolder === S.cur && S.unsubs.files) return drawGrid();
-  unsub("files"); subscribedFolder = S.cur; S.files = [];
-  const g = document.getElementById("grid");
-  if (!S.cur) { if (g) g.innerHTML = `<div class="empty">폴더가 없습니다.</div>`; return; }
-  if (g) g.innerHTML = `<div class="empty"><div class="spin"></div></div>`;
-  S.unsubs.files = onSnapshot(query(collection(db, "files"), where("folderId", "==", S.cur), where("deleted", "==", false)), s => {
+  if (subscribedEvent === S.curEvent && S.unsubs.files) return drawList();
+  unsub("files"); subscribedEvent = S.curEvent; S.files = [];
+  const box = document.getElementById("list");
+  if (box) box.innerHTML = `<div class="empty"><div class="spin"></div></div>`;
+  const u = onSnapshot(query(collection(db, "files"), where("eventId", "==", S.curEvent), where("deleted", "==", false)), s => {
     S.files = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => tsMs(b.createdAt) - tsMs(a.createdAt));
-    drawGrid();
+    drawList();
   }, e => { console.error(e); toast("목록을 불러오지 못했습니다."); });
-  const origUnsub = S.unsubs.files;
-  S.unsubs.files = () => { origUnsub(); subscribedFolder = null; };
+  S.unsubs.files = () => { u(); subscribedEvent = null; };
 }
+const isMedia = f => f.kind === "image" || f.kind === "video";
 const visibleFiles = () => { const q = S.search.trim().toLowerCase(); return q ? S.files.filter(f => f.name.toLowerCase().includes(q)) : S.files; };
 function tileHTML(f) {
   const sel = S.sel.has(f.id) ? "sel" : "";
   if (f.kind === "image" && (f.thumbUrl || f.url)) return `<div class="tile ${sel}" data-id="${f.id}"><img loading="lazy" src="${esc(f.thumbUrl || f.url)}" alt=""><span class="chk"></span></div>`;
-  if (f.kind === "video") return `<div class="tile ${sel}" data-id="${f.id}" style="background:#222"><div class="ficon" style="color:#ddd"><span class="fname">${esc(f.name)}</span></div><div class="play">▶</div><span class="chk"></span></div>`;
-  return `<div class="tile ${sel}" data-id="${f.id}"><div class="ficon"><span class="ext">${esc(extOf(f.name))}</span><span class="fname">${esc(f.name)}</span><span class="muted small">${fmtSize(f.size)}</span></div><span class="chk"></span></div>`;
+  return `<div class="tile ${sel}" data-id="${f.id}" style="background:#222"><div class="ficon" style="color:#ddd"><span class="fname">${esc(f.name)}</span></div><div class="play">▶</div><span class="chk"></span></div>`;
 }
-function drawGrid() {
-  const g = document.getElementById("grid"); if (!g) return;
-  const list = visibleFiles();
-  g.innerHTML = list.length ? list.map(tileHTML).join("") : `<div class="empty" style="grid-column:1/-1">${S.search ? "검색 결과가 없습니다." : "아직 올린 파일이 없습니다.<br>오른쪽 아래 <b>＋ 올리기</b>를 눌러 사진이나 파일을 올려보세요."}</div>`;
-  g.onclick = e => {
-    const t = e.target.closest(".tile"); if (!t) return;
+function rowHTML(f) {
+  return `<div class="frow ${S.sel.has(f.id) ? "sel" : ""}" data-id="${f.id}"><span class="chk"></span><span class="ext ${extCls(f.name)}">${esc(extOf(f.name))}</span>
+    <span class="fr-name">${esc(f.name)}</span><span class="fr-meta">${fmtSize(f.size)}<span class="who"> · ${esc(f.uploaderName)}</span> · ${fmtDate(f.createdAt)}</span>
+    <button class="mini" data-a="more">⋯</button></div>`;
+}
+function drawList() {
+  const box = document.getElementById("list"); if (!box) return;
+  const list = visibleFiles(), docs = list.filter(f => !isMedia(f)), media = list.filter(isMedia);
+  box.className = S.selMode ? "selmode" : "";
+  box.innerHTML = !list.length
+    ? `<div class="empty">${S.search ? "검색 결과가 없습니다." : "아직 올린 파일이 없습니다.<br>오른쪽 아래 <b>＋ 올리기</b>로 사진이나 파일을 올려보세요."}</div>`
+    : `${docs.length ? `<div class="sec-t">파일 ${docs.length}</div><div class="flist">${docs.map(rowHTML).join("")}</div>` : ""}
+       ${media.length ? `<div class="sec-t">사진 · 동영상 ${media.length}</div><div class="grid">${media.map(tileHTML).join("")}</div>` : ""}`;
+  box.onclick = e => {
+    const t = e.target.closest("[data-id]"); if (!t) return;
     const f = S.files.find(x => x.id === t.dataset.id); if (!f) return;
     if (S.selMode) { S.sel.has(f.id) ? S.sel.delete(f.id) : S.sel.add(f.id); t.classList.toggle("sel"); drawSelBar(); return; }
-    if (f.kind === "image" || f.kind === "video") { const media = list.filter(x => x.kind === "image" || x.kind === "video"); openViewer(media, media.indexOf(f)); }
-    else openFileMenu(f);
+    if (e.target.closest("[data-a=more]")) return openFileMenu(f);
+    if (isMedia(f)) openViewer(media, media.indexOf(f)); else downloadFile(f);
   };
   drawSelBar();
 }
@@ -365,7 +547,7 @@ function drawSelBar() {
   const n = S.sel.size;
   b.innerHTML = `<div class="row"><b>${n}개 선택</b><a id="selAll" class="small">전체</a></div>
     <div class="row"><button class="btn sm" id="sDl" ${n ? "" : "disabled"}>다운로드</button><button class="btn sm" id="sMv" ${n ? "" : "disabled"}>이동</button><button class="btn sm danger" id="sDel" ${n ? "" : "disabled"}>삭제</button></div>`;
-  b.querySelector("#selAll").onclick = () => { const v = visibleFiles(); if (S.sel.size === v.length) S.sel.clear(); else v.forEach(f => S.sel.add(f.id)); drawGrid(); };
+  b.querySelector("#selAll").onclick = () => { const v = visibleFiles(); if (S.sel.size === v.length) S.sel.clear(); else v.forEach(f => S.sel.add(f.id)); drawList(); };
   const chosen = () => S.files.filter(f => S.sel.has(f.id));
   b.querySelector("#sDl").onclick = () => downloadMany(chosen());
   b.querySelector("#sMv").onclick = () => editableOnly(chosen(), moveFiles);
@@ -375,7 +557,7 @@ async function editableOnly(list, fn) {
   const ok = list.filter(canEdit);
   if (!ok.length) return toast("본인이 올린 파일만 수정·삭제할 수 있습니다.");
   if (ok.length < list.length) toast(`본인이 올린 ${ok.length}개만 처리합니다.`);
-  if (await fn(ok)) { S.sel.clear(); S.selMode = false; renderView(); }
+  if (await fn(ok)) setSelMode(false);
 }
 
 /* ===== 파일 동작 ===== */
@@ -392,16 +574,18 @@ async function renameFile(f) {
 }
 function moveFiles(list) {
   return new Promise(res => {
-    const opts = S.folders.filter(x => x.id !== list[0].folderId || list.some(f => f.folderId !== list[0].folderId));
-    if (!opts.length) { toast("옮길 다른 폴더가 없습니다."); return res(false); }
-    const m = modal(`<h3>${list.length}개를 옮길 폴더</h3><div class="list">${opts.map(o => `<button class="btn" data-id="${o.id}" style="text-align:left">${esc(o.name)}</button>`).join("")}</div><div class="row end"><button class="btn" data-close>취소</button></div>`);
-    m.addEventListener("click", async e => {
-      if (e.target === m || e.target.closest("[data-close]")) return res(false);
-      const b = e.target.closest("[data-id]"); if (!b) return;
-      m.remove();
-      const batch = writeBatch(db); list.forEach(f => batch.update(doc(db, "files", f.id), { folderId: b.dataset.id }));
-      try { await batch.commit(); toast("옮겼습니다."); res(true); } catch (er) { toast("실패: " + er.code); res(false); }
-    });
+    const all = [];
+    S.folders.forEach(f => yearsOf(f.id).forEach(y => eventsOf(y.id).forEach(e => all.push(e))));
+    const cands = all.filter(e => list.some(f => f.eventId !== e.id));
+    if (!cands.length) { toast("옮길 다른 행사가 없습니다."); return res(false); }
+    const m = modal(`<h3>${list.length}개를 옮길 행사</h3><select id="mvSel">${cands.map(e => `<option value="${e.id}">${esc(pathOf(e.id))}</option>`).join("")}</select>
+      <div class="row end"><button class="btn" data-close>취소</button><button class="btn primary" id="okB">이동</button></div>`);
+    m.addEventListener("click", e => { if (e.target === m || e.target.closest("[data-close]")) res(false); });
+    m.querySelector("#okB").onclick = async () => {
+      const ev = S.events.find(x => x.id === m.querySelector("#mvSel").value); m.remove();
+      const b = writeBatch(db); list.forEach(f => b.update(doc(db, "files", f.id), { eventId: ev.id, folderId: ev.folderId }));
+      try { await b.commit(); toast("옮겼습니다."); res(true); } catch (er) { toast("실패: " + er.code); res(false); }
+    };
   });
 }
 async function trashFiles(list) {
@@ -415,7 +599,7 @@ function openFileMenu(f) {
   const m = modal(`<h3 style="word-break:break-all">${esc(f.name)}</h3>
     <p class="muted small">${esc(f.uploaderName)} · ${fmtDate(f.createdAt)} · ${fmtSize(f.size)}</p>
     <button class="btn primary" data-a="dl">다운로드</button>
-    ${ed ? `<button class="btn" data-a="ren">이름 변경</button><button class="btn" data-a="mv">다른 폴더로 이동</button><button class="btn danger" data-a="del">삭제</button>` : ""}
+    ${ed ? `<button class="btn" data-a="ren">이름 변경</button><button class="btn" data-a="mv">다른 행사로 이동</button><button class="btn danger" data-a="del">삭제</button>` : ""}
     <button class="btn" data-close>닫기</button>`);
   m.addEventListener("click", async e => {
     const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
@@ -488,7 +672,7 @@ async function prepare(f) {
   }
   return out;
 }
-async function uploadOne(f, folderId, onProg) {
+async function uploadOne(f, folderId, eventId, onProg) {
   const p = await prepare(f);
   const id = doc(collection(db, "files")).id;
   const base = `files/${S.user.uid}/${id}/`;
@@ -506,20 +690,21 @@ async function uploadOne(f, folderId, onProg) {
     await uploadBytes(ref(st, thumbPath), p.thumb, { contentType: "image/jpeg" });
     thumbUrl = await getDownloadURL(ref(st, thumbPath)); thumbSize = p.thumb.size;
   }
-  await setDoc(doc(db, "files", id), { name: p.name, folderId, kind: p.kind, type: p.type, size: p.blob.size, thumbSize, path, thumbPath, url, thumbUrl, uploaderUid: S.user.uid, uploaderName: S.me.name, createdAt: serverTimestamp(), deleted: false });
+  await setDoc(doc(db, "files", id), { name: p.name, folderId, eventId, kind: p.kind, type: p.type, size: p.blob.size, thumbSize, path, thumbPath, url, thumbUrl, uploaderUid: S.user.uid, uploaderName: S.me.name, createdAt: serverTimestamp(), deleted: false });
   setDoc(doc(db, "stats", "usage"), { bytes: increment(p.blob.size + thumbSize), count: increment(1) }, { merge: true }).catch(() => {});
 }
 let uploading = false;
 async function uploadFiles(files) {
   if (!files.length) return;
   if (uploading) return toast("이전 업로드가 끝난 뒤 다시 올려주세요.");
-  if (!S.cur) return toast("관리자가 폴더를 먼저 만들어야 합니다.");
+  const ev = curEventObj();
+  if (!ev) return toast("행사를 먼저 선택하세요.");
   const big = files.filter(f => f.size > MAX_FILE);
   files = files.filter(f => f.size <= MAX_FILE);
   if (big.length) toast(`${big.length}개는 ${fmtSize(MAX_FILE)}를 넘어 제외했습니다.`, 3500);
   if (!files.length) return;
   uploading = true;
-  const folderId = S.cur, folderName = S.folders.find(x => x.id === folderId)?.name || "";
+  const folderId = ev.folderId, eventId = ev.id, folderName = ev.title;
   const panel = document.getElementById("upPanel"); panel.classList.remove("hide");
   const prog = new Array(files.length).fill(0); let done = 0; const fails = [];
   const draw = () => {
@@ -531,7 +716,7 @@ async function uploadFiles(files) {
   const worker = async () => {
     while (next < files.length) {
       const i = next++;
-      try { await uploadOne(files[i], folderId, v => { prog[i] = v * 0.95; draw(); }); }
+      try { await uploadOne(files[i], folderId, eventId, v => { prog[i] = v * 0.95; draw(); }); }
       catch (e) { console.error(e); fails.push(files[i].name); }
       prog[i] = 1; done++; draw();
     }
@@ -546,10 +731,10 @@ async function uploadFiles(files) {
 function setupDrop() {
   let hint = null, cnt = 0;
   const show = on => { if (on && !hint) { hint = document.createElement("div"); hint.className = "drop-hint"; hint.textContent = "여기에 놓으면 업로드됩니다"; document.body.appendChild(hint); } if (!on && hint) { hint.remove(); hint = null; } };
-  window.ondragenter = e => { if (S.view !== "files" || !e.dataTransfer?.types?.includes("Files")) return; e.preventDefault(); cnt++; show(true); };
+  window.ondragenter = e => { if (S.view !== "files" || !curEventObj() || !e.dataTransfer?.types?.includes("Files")) return; e.preventDefault(); cnt++; show(true); };
   window.ondragleave = () => { cnt = Math.max(0, cnt - 1); if (!cnt) show(false); };
-  window.ondragover = e => { if (S.view === "files") e.preventDefault(); };
-  window.ondrop = e => { if (S.view !== "files") return; e.preventDefault(); cnt = 0; show(false); uploadFiles([...(e.dataTransfer?.files || [])]); };
+  window.ondragover = e => { if (S.view === "files" && curEventObj()) e.preventDefault(); };
+  window.ondrop = e => { if (S.view !== "files" || !curEventObj()) return; e.preventDefault(); cnt = 0; show(false); uploadFiles([...(e.dataTransfer?.files || [])]); };
 }
 
 /* ===== 내 정보 ===== */
@@ -671,8 +856,7 @@ function adminFolders(body) {
       if (b.dataset.a === "ren") { const n = await promptBox("폴더 이름 변경", f.name); if (n) await updateDoc(doc(db, "folders", f.id), { name: n }); }
       if (b.dataset.a === "del") {
         if (S.folders.length <= 1) return toast("폴더는 최소 1개 있어야 합니다.");
-        const s = await getDocs(query(collection(db, "files"), where("folderId", "==", f.id), limit(1)));
-        if (!s.empty) return toast("폴더 안의 파일(휴지통 포함)을 먼저 옮기거나 비워주세요.", 3500);
+        if (S.years.some(y => y.folderId === f.id)) return toast("폴더 안의 연도를 먼저 삭제하세요.", 3000);
         if (await confirmBox(`'${esc(f.name)}' 폴더를 삭제할까요?`, "삭제", true)) await deleteDoc(doc(db, "folders", f.id));
       }
     } catch (er) { toast("실패: " + er.code); }
@@ -694,11 +878,10 @@ async function adminTrash(body) {
   const old = list.filter(f => f.deletedAt && tsMs(f.deletedAt) < cutoff);
   for (const f of old) { try { await hardDelete(f); } catch {} }
   list = list.filter(f => !old.includes(f)).sort((a, b) => tsMs(b.deletedAt) - tsMs(a.deletedAt));
-  const fname = id => S.folders.find(x => x.id === id)?.name || "(삭제된 폴더)";
-  const draw = () => {
+    const draw = () => {
     body.innerHTML = `<div class="row between"><span class="muted small">${TRASH_DAYS}일이 지나면 자동으로 영구 삭제됩니다</span>${list.length ? `<button class="btn sm danger" id="emptyB">휴지통 비우기</button>` : ""}</div>
       <div class="list" style="margin-top:10px">${list.map(f => `<div class="item" data-id="${f.id}">${f.thumbUrl ? `<img class="thumb-s" src="${esc(f.thumbUrl)}">` : `<div class="thumb-s" style="display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#777">${esc(extOf(f.name))}</div>`}
-        <div class="info"><div class="nm small">${esc(f.name)}</div><div class="muted small">${esc(fname(f.folderId))} · ${esc(f.deletedBy || "")} 삭제 · ${fmtDate(f.deletedAt)}</div></div>
+        <div class="info"><div class="nm small">${esc(f.name)}</div><div class="muted small">${esc(pathOf(f.eventId))} · ${esc(f.deletedBy || "")} 삭제 · ${fmtDate(f.deletedAt)}</div></div>
         <div class="row"><button class="btn sm" data-a="res">복구</button><button class="btn sm danger" data-a="del">영구삭제</button></div></div>`).join("") || `<div class="empty">휴지통이 비어 있습니다.</div>`}</div>`;
     const eb = body.querySelector("#emptyB");
     if (eb) eb.onclick = async () => {
@@ -713,8 +896,8 @@ async function adminTrash(body) {
     const f = list.find(x => x.id === b.closest(".item").dataset.id); if (!f) return;
     try {
       if (b.dataset.a === "res") {
-        const folderId = S.folders.find(x => x.id === f.folderId) ? f.folderId : S.folders[0]?.id;
-        await updateDoc(doc(db, "files", f.id), { deleted: false, folderId }); list = list.filter(x => x !== f); toast("복구했습니다."); draw();
+        if (!S.events.find(x => x.id === f.eventId)) return toast("원래 행사가 없어 복구할 수 없습니다.");
+        await updateDoc(doc(db, "files", f.id), { deleted: false }); list = list.filter(x => x !== f); toast("복구했습니다."); draw();
       }
       if (b.dataset.a === "del" && await confirmBox(`'${esc(f.name)}'을(를) 영구 삭제할까요?<br><b>복구할 수 없습니다.</b>`, "영구 삭제", true)) { await hardDelete(f); list = list.filter(x => x !== f); draw(); }
     } catch (er) { toast("실패: " + er.code); }
