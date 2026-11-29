@@ -145,7 +145,7 @@ import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, qu
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v1.8";
+const VERSION = "v1.9";
 const SITE_TITLE = "위원회 자료실";
 const FREE_BYTES = 5 * 1024 ** 3;       // 무료 저장 용량 기준 5GB
 const MAX_FILE = 100 * 1024 * 1024;     // 파일당 최대 100MB
@@ -652,10 +652,10 @@ function drawSelBar() {
   [...S.sel].forEach(id => { if (!S.files.find(f => f.id === id)) S.sel.delete(id); });
   const n = S.sel.size;
   b.innerHTML = `<div class="row"><b>${n}개 선택</b><a id="selAll" class="small">전체</a></div>
-    <div class="row"><button class="btn sm" id="sDl" ${n ? "" : "disabled"}>다운로드</button><button class="btn sm" id="sMv" ${n ? "" : "disabled"}>이동</button><button class="btn sm danger" id="sDel" ${n ? "" : "disabled"}>삭제</button></div>`;
+    <div class="row"><button class="btn sm" id="sDl" ${n ? "" : "disabled"}>${canSavePhotos() ? "저장" : "다운로드"}</button><button class="btn sm" id="sMv" ${n ? "" : "disabled"}>이동</button><button class="btn sm danger" id="sDel" ${n ? "" : "disabled"}>삭제</button></div>`;
   b.querySelector("#selAll").onclick = () => { const v = visibleFiles(); if (S.sel.size === v.length) S.sel.clear(); else v.forEach(f => S.sel.add(f.id)); drawList(); };
   const chosen = () => S.files.filter(f => S.sel.has(f.id));
-  b.querySelector("#sDl").onclick = () => downloadMany(chosen());
+  b.querySelector("#sDl").onclick = () => { const c = chosen(), med = c.filter(isMedia), docs = c.filter(f => !isMedia(f)); if (docs.length) downloadMany(docs); if (med.length) saveToPhotos(med); };
   b.querySelector("#sMv").onclick = () => editableOnly(chosen(), moveFiles);
   b.querySelector("#sDel").onclick = () => editableOnly(chosen(), trashFiles);
 }
@@ -668,6 +668,33 @@ async function editableOnly(list, fn) {
 
 /* ===== 파일 동작 ===== */
 function downloadFile(f) { const a = document.createElement("a"); a.href = f.url; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove(); }
+const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+const canSavePhotos = () => isMobile && !!navigator.share && !!navigator.canShare;
+// 휴대폰: 사진·동영상을 받아온 뒤 공유 창 → "이미지 저장"으로 사진 앱에 저장
+async function saveToPhotos(list) {
+  if (!list.length) return;
+  if (!canSavePhotos()) return downloadMany(list);
+  const m = modal(`<h3>사진 앱에 저장</h3><p id="svMsg">${list.length}개를 준비하는 중…</p><div class="bar"><div id="svBar"></div></div>
+    <div class="row end"><button class="btn" data-close>취소</button><button class="btn primary hide" id="svGo">사진에 저장</button></div>`);
+  let done = 0, files;
+  try {
+    files = await Promise.all(list.map(async f => {
+      const r = await fetch(f.url); if (!r.ok) throw new Error("HTTP " + r.status);
+      const b = await r.blob(); done++;
+      const bar = m.querySelector("#svBar"); if (bar) bar.style.width = (done / list.length * 100) + "%";
+      return new File([b], f.name, { type: b.type || f.type || "image/jpeg" });
+    }));
+    if (!navigator.canShare({ files })) throw new Error("share-unsupported");
+  } catch (e) {
+    console.error(e); m.remove();
+    toast(list.length === 1 ? "사진을 크게 연 뒤 길게 눌러 '사진 앱에 저장'을 선택하세요." : "한 번에 저장할 수 없습니다. 사진을 하나씩 열어 길게 눌러 저장하세요.", 4000);
+    return;
+  }
+  if (!document.body.contains(m)) return;
+  m.querySelector("#svMsg").textContent = `${list.length}개 준비 완료. 아래 버튼을 누른 뒤 '이미지 저장'(또는 '동영상 저장')을 선택하세요.`;
+  const go = m.querySelector("#svGo"); go.classList.remove("hide");
+  go.onclick = async () => { m.remove(); try { await navigator.share({ files }); } catch (e) { if (e.name !== "AbortError") toast("저장하지 못했습니다."); } };
+}
 async function downloadMany(list) {
   if (!list.length) return;
   toast(`${list.length}개 다운로드를 시작합니다.`);
@@ -722,7 +749,7 @@ function openViewer(list, idx) {
       <div class="v-body">${f.kind === "video" ? `<video src="${esc(f.url)}" controls playsinline autoplay></video>` : `<img src="${esc(f.url)}" alt="">`}
       ${list.length > 1 ? `<button class="v-nav prev" data-a="prev">‹</button><button class="v-nav next" data-a="next">›</button>` : ""}</div>
       <div class="v-bot"><span class="small" style="opacity:.8">${esc(f.uploaderName)} · ${fmtDate(f.createdAt)} · ${fmtSize(f.size)}</span>
-      <div class="row"><button class="v-btn" data-a="dl">다운로드</button>${ed ? `<button class="v-btn" data-a="ren">이름변경</button><button class="v-btn" data-a="mv">이동</button><button class="v-btn" data-a="del" style="background:var(--danger)">삭제</button>` : ""}</div></div>`;
+      <div class="row"><button class="v-btn" data-a="dl">${canSavePhotos() ? "사진에 저장" : "다운로드"}</button>${ed ? `<button class="v-btn" data-a="ren">이름변경</button><button class="v-btn" data-a="mv">이동</button><button class="v-btn" data-a="del" style="background:var(--danger)">삭제</button>` : ""}</div></div>`;
   }
   v.addEventListener("click", async e => {
     const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
@@ -730,7 +757,7 @@ function openViewer(list, idx) {
     if (a === "close") close();
     if (a === "prev") go(-1);
     if (a === "next") go(1);
-    if (a === "dl") downloadFile(f);
+    if (a === "dl") saveToPhotos([f]);
     if (a === "ren") { if (await renameFile(f)) { list[idx] = { ...f, name: (S.files.find(x => x.id === f.id) || f).name }; draw(); } }
     if (a === "mv" || a === "del") { if (await (a === "mv" ? moveFiles([f]) : trashFiles([f]))) { list.splice(idx, 1); if (!list.length) return close(); idx = Math.min(idx, list.length - 1); draw(); } }
   });
