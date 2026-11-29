@@ -159,7 +159,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v2.7";
+const VERSION = "v2.8";
 const SITE_TITLE = "위원회 자료실";
 const FREE_BYTES = 5 * 1024 ** 3;       // 무료 저장 용량 기준 5GB
 const MAX_FILE = 100 * 1024 * 1024;     // 파일당 최대 100MB
@@ -189,7 +189,7 @@ try { db = initializeFirestore(fb, { localCache: persistentLocalCache({ tabManag
 catch (e) { console.warn("cache off", e); db = getFirestore(fb); }
 const st = getStorage(fb);
 
-const S = { user:null, me:null, folders:[], years:[], events:[], cur:null, curEvent:null, expanded:new Set(), sideOpen:false, renderedKey:null, editMode:false, files:[], sel:new Set(), selMode:false, search:"", view:"files", adminTab:"members", unsubs:{}, pendingName:null, mainReady:false, pendingCount:0 };
+const S = { user:null, me:null, folders:[], years:[], events:[], cur:null, curEvent:null, collapsed:new Set(), sideOpen:false, renderedKey:null, editMode:false, files:[], sel:new Set(), selMode:false, search:"", view:"files", adminTab:"members", unsubs:{}, pendingName:null, mainReady:false, pendingCount:0 };
 const isKakao = /KAKAOTALK/i.test(navigator.userAgent);
 const amAdmin = () => S.me?.role === "admin";
 const canEdit = f => amAdmin() || f.uploaderUid === S.user?.uid;
@@ -444,9 +444,8 @@ function drawChips() {
 }
 function treeHTML(fid) {
   const ys = yearsOf(fid);
-  if (ys.length && !ys.some(y => S.expanded.has(y.id))) S.expanded.add(ys[0].id);
   return ys.map(y => {
-    const exp = S.expanded.has(y.id), evs = eventsOf(y.id);
+    const exp = !S.collapsed.has(y.id), evs = eventsOf(y.id);
     return `<div class="yr"><div class="yr-row" data-y="${y.id}"><span class="caret">${exp ? "▾" : "▸"}</span><span class="yr-t">${y.year}</span><span class="cnt">${evs.length}</span>${S.editMode && canEditNode(y) ? `<button class="mini" data-a="yearMenu" data-y="${y.id}">⋯</button>` : ""}</div>
       ${exp ? `<div class="evs">${evs.map(e => `<div class="ev ${e.id === S.curEvent ? "on" : ""}" data-e="${e.id}"><span class="ev-t">${esc(e.title)}</span>${S.editMode && canEditNode(e) ? `<button class="mini" data-a="evMenu" data-e="${e.id}">⋯</button>` : ""}</div>`).join("")}${S.editMode ? `<button class="add-ev" data-a="addEvent" data-y="${y.id}">＋ 행사 추가</button>` : ""}</div>` : ""}</div>`;
   }).join("");
@@ -457,7 +456,7 @@ function drawSide() {
   side.classList.toggle("open", mob && S.sideOpen);
   document.getElementById("sideDim")?.classList.toggle("show", mob && S.sideOpen);
   if (!S.cur) { side.innerHTML = `<div class="muted small" style="padding:10px">폴더가 없습니다</div>`; return; }
-  const ev = curEventObj(); if (ev) S.expanded.add(ev.yearId);
+  const ev = curEventObj(); if (ev) S.collapsed.delete(ev.yearId);
   const all = S.cur === "ALL";
   side.innerHTML = `<div class="side-head"><b>연도 · 행사</b>${mob ? `<button class="mini" data-a="closeSide">✕</button>` : ""}</div>
     <div class="ev ${!S.curEvent ? "on" : ""}" data-a="showAll"><span class="ev-t">${all ? "전체 파일" : "이 폴더 전체"}</span></div>
@@ -483,7 +482,7 @@ async function onSideClick(e) {
   const ev = e.target.closest("[data-e]");
   if (ev) return openEvent(ev.dataset.e);
   const yr = e.target.closest("[data-y]");
-  if (yr) { const id = yr.dataset.y; S.expanded.has(id) ? S.expanded.delete(id) : S.expanded.add(id); drawSide(); }
+  if (yr) { const id = yr.dataset.y; S.collapsed.has(id) ? S.collapsed.delete(id) : S.collapsed.add(id); drawSide(); }
 }
 function openEvent(id) {
   const ev = S.events.find(x => x.id === id);
@@ -500,13 +499,13 @@ async function addYear() {
   if (!yearOk(v)) return toast("4자리 연도를 입력하세요.");
   const n = parseInt(v, 10);
   if (yearsOf(S.cur).some(y => y.year === n)) return toast("이미 있는 연도입니다.");
-  try { const r = doc(collection(db, "years")); S.expanded.add(r.id); await setDoc(r, { folderId: S.cur, year: n, createdBy: S.user.uid, createdAt: serverTimestamp() }); }
+  try { const r = doc(collection(db, "years")); S.collapsed.delete(r.id); await setDoc(r, { folderId: S.cur, year: n, createdBy: S.user.uid, createdAt: serverTimestamp() }); }
   catch (er) { toast("실패: " + er.code); }
 }
 async function addEvent(yid) {
   const t = await promptBox("행사 추가", "", "예: 정기총회, 송년회");
   if (!t) return;
-  try { const r = doc(collection(db, "events")); S.expanded.add(yid); const p = setDoc(r, { folderId: S.cur, yearId: yid, title: t, createdBy: S.user.uid, createdAt: serverTimestamp() }); openEvent(r.id); await p; }
+  try { const r = doc(collection(db, "events")); S.collapsed.delete(yid); const p = setDoc(r, { folderId: S.cur, yearId: yid, title: t, createdBy: S.user.uid, createdAt: serverTimestamp() }); openEvent(r.id); await p; }
   catch (er) { toast("실패: " + er.code); }
 }
 async function chunkedUpdate(refs, data) { for (let i = 0; i < refs.length; i += 400) { const b = writeBatch(db); refs.slice(i, i + 400).forEach(r => b.update(r, data)); await b.commit(); } }
@@ -533,7 +532,7 @@ function menuModal(title, items) {
     m.addEventListener("click", e => { if (e.target === m || e.target.closest("[data-close]")) return res(null); const k = e.target.closest("[data-k]")?.dataset.k; if (k) { m.remove(); res(k); } });
   });
 }
-function goEvent(ev) { S.cur = ev.folderId; LS.set("folder", ev.folderId); S.curEvent = ev.id; LS.set("ev_" + ev.folderId, ev.id); S.expanded.add(ev.yearId); drawChips(); drawSide(); drawContent(); }
+function goEvent(ev) { S.cur = ev.folderId; LS.set("folder", ev.folderId); S.curEvent = ev.id; LS.set("ev_" + ev.folderId, ev.id); S.collapsed.delete(ev.yearId); drawChips(); drawSide(); drawContent(); }
 
 async function yearMenu(y) {
   if (!y) return;
@@ -634,7 +633,7 @@ function setSelMode(on) {
 }
 function onContentClick(e) {
   const a = e.target.closest("[data-a]")?.dataset.a;
-  if (a === "openSide") { S.sideOpen = true; drawSide(); }
+  if (a === "openSide") { S.sideOpen = true; S.collapsed.clear(); drawSide(); }
   if (a === "evMenu") eventMenu(curEventObj());
   if (a === "zoomIn" || a === "zoomOut") { const n = Math.min(COLS_MAX, Math.max(COLS_MIN, getCols() + (a === "zoomIn" ? -1 : 1))); LS.set("cols", n); applyCols(); }
 }
