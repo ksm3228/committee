@@ -2,14 +2,15 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>위원회 자료실</title>
 <style>
 :root{--bg:#f4f5f7;--card:#fff;--line:#e3e5e8;--text:#1d2026;--muted:#6b7280;--pri:#2f6fed;--pri-d:#2459c4;--danger:#e0453a;--ok:#1f9d55;--warn:#b7791f;--r:12px}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-size:15px}
 button{font:inherit;cursor:pointer}
-input,select{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;width:100%;background:#fff}
+input,select{font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;width:100%;background:#fff}
 a{color:var(--pri);cursor:pointer;text-decoration:none}
 .hide{display:none!important}
 .muted{color:var(--muted)}.small{font-size:13px}
@@ -144,7 +145,7 @@ import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, qu
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v1.6";
+const VERSION = "v1.7";
 const SITE_TITLE = "위원회 자료실";
 const FREE_BYTES = 5 * 1024 ** 3;       // 무료 저장 용량 기준 5GB
 const MAX_FILE = 100 * 1024 * 1024;     // 파일당 최대 100MB
@@ -160,6 +161,11 @@ const firebaseConfig = {
 /* ================ */
 
 const app = document.getElementById("app");
+// 확대 방지 (iOS 사파리는 viewport 설정을 무시하므로 제스처를 직접 막음)
+["gesturestart", "gesturechange", "gestureend"].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
+document.addEventListener("touchmove", e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+let lastTouchEnd = 0;
+document.addEventListener("touchend", e => { const now = Date.now(); if (now - lastTouchEnd < 300) e.preventDefault(); lastTouchEnd = now; }, { passive: false });
 if (firebaseConfig.apiKey.startsWith("YOUR")) {
   app.innerHTML = `<div class="center"><div class="card"><b>Firebase 설정이 필요합니다.</b><p class="muted">index.html 안의 firebaseConfig 값을 본인 프로젝트 값으로 바꿔주세요.</p></div></div>`;
   throw new Error("config");
