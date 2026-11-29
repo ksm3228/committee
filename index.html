@@ -106,6 +106,7 @@ main{max-width:1100px;margin:0 auto;padding:12px 12px 100px}
 .ev:hover{background:#f2f4f7}.ev.on{background:var(--text);color:#fff}
 .add-ev,.add-yr{border:1px dashed #cfd4dc;background:none;border-radius:8px;padding:7px 10px;color:var(--muted);font-size:13px;text-align:left;margin-top:4px;width:100%}
 .add-yr{margin-top:8px}
+.side-foot{display:flex;justify-content:flex-end;border-top:1px solid var(--line);margin-top:10px;padding:8px 2px 2px}
 .side-dim,.side-toggle{display:none}
 .crumb-bar{display:flex;align-items:center;gap:8px;margin-bottom:2px;min-height:36px}
 .crumb{flex:1;font-size:17px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -140,7 +141,7 @@ import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, qu
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v1.4";
+const VERSION = "v1.5";
 const SITE_TITLE = "위원회 자료실";
 const FREE_BYTES = 5 * 1024 ** 3;       // 무료 저장 용량 기준 5GB
 const MAX_FILE = 100 * 1024 * 1024;     // 파일당 최대 100MB
@@ -165,7 +166,7 @@ const auth = getAuth(fb);
 const db = getFirestore(fb);
 const st = getStorage(fb);
 
-const S = { user:null, me:null, folders:[], years:[], events:[], cur:null, curEvent:null, expanded:new Set(), sideOpen:false, renderedKey:null, files:[], sel:new Set(), selMode:false, search:"", view:"files", adminTab:"members", unsubs:{}, pendingName:null, mainReady:false, pendingCount:0 };
+const S = { user:null, me:null, folders:[], years:[], events:[], cur:null, curEvent:null, expanded:new Set(), sideOpen:false, renderedKey:null, editMode:false, files:[], sel:new Set(), selMode:false, search:"", view:"files", adminTab:"members", unsubs:{}, pendingName:null, mainReady:false, pendingCount:0 };
 const isKakao = /KAKAOTALK/i.test(navigator.userAgent);
 const amAdmin = () => S.me?.role === "admin";
 const canEdit = f => amAdmin() || f.uploaderUid === S.user?.uid;
@@ -417,16 +418,18 @@ function drawSide() {
   side.innerHTML = `<div class="side-head"><b>연도 · 행사</b>${mob ? `<button class="mini" data-a="closeSide">✕</button>` : ""}</div>
     ${ys.map(y => {
       const exp = S.expanded.has(y.id), evs = eventsOf(y.id);
-      return `<div class="yr"><div class="yr-row" data-y="${y.id}"><span class="caret">${exp ? "▾" : "▸"}</span><span class="yr-t">${y.year}</span><span class="cnt">${evs.length}</span>${canEditNode(y) ? `<button class="mini" data-a="yearMenu" data-y="${y.id}">⋯</button>` : ""}</div>
-        ${exp ? `<div class="evs">${evs.map(e => `<div class="ev ${e.id === S.curEvent ? "on" : ""}" data-e="${e.id}">${esc(e.title)}</div>`).join("")}<button class="add-ev" data-a="addEvent" data-y="${y.id}">＋ 행사 추가</button></div>` : ""}</div>`;
+      return `<div class="yr"><div class="yr-row" data-y="${y.id}"><span class="caret">${exp ? "▾" : "▸"}</span><span class="yr-t">${y.year}</span><span class="cnt">${evs.length}</span>${S.editMode && canEditNode(y) ? `<button class="mini" data-a="yearMenu" data-y="${y.id}">⋯</button>` : ""}</div>
+        ${exp ? `<div class="evs">${evs.map(e => `<div class="ev ${e.id === S.curEvent ? "on" : ""}" data-e="${e.id}">${esc(e.title)}</div>`).join("")}${S.editMode ? `<button class="add-ev" data-a="addEvent" data-y="${y.id}">＋ 행사 추가</button>` : ""}</div>` : ""}</div>`;
     }).join("")}
-    <button class="add-yr" data-a="addYear">＋ 연도 추가</button>`;
+    ${S.editMode ? `<button class="add-yr" data-a="addYear">＋ 연도 추가</button>` : ""}
+    <div class="side-foot"><button class="btn sm ${S.editMode ? "primary" : ""}" data-a="toggleEdit">${S.editMode ? "완료" : "편집"}</button></div>`;
 }
 async function onSideClick(e) {
   const a = e.target.closest("[data-a]");
   if (a) {
     const act = a.dataset.a, yid = a.dataset.y;
     if (act === "closeSide") { S.sideOpen = false; drawSide(); }
+    if (act === "toggleEdit") { S.editMode = !S.editMode; drawSide(); }
     if (act === "addYear") addYear();
     if (act === "addEvent") addEvent(yid);
     if (act === "yearMenu") yearMenu(S.years.find(y => y.id === yid));
@@ -504,7 +507,7 @@ function drawContent() {
     unsub("files");
     const hasYears = yearsOf(S.cur).length;
     c.innerHTML = `<div class="crumb-bar"><button class="btn sm side-toggle" data-a="openSide">☰ 연도 · 행사 보기</button></div>
-      <div class="empty">${!S.cur ? "폴더가 없습니다." : hasYears ? "연도를 눌러 행사를 선택하세요." : "<b>＋ 연도 추가</b>로 연도를 만들고,<br>연도 안에 행사를 추가하세요."}</div>`;
+      <div class="empty">${!S.cur ? "폴더가 없습니다." : hasYears ? "연도를 눌러 행사를 선택하세요." : "목록 아래 <b>편집</b>을 눌러 연도를 만들고,<br>연도 안에 행사를 추가하세요."}</div>`;
     return;
   }
   const y = S.years.find(x => x.id === ev.yearId);
