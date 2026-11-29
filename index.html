@@ -159,7 +159,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v2.6";
+const VERSION = "v2.7";
 const SITE_TITLE = "위원회 자료실";
 const FREE_BYTES = 5 * 1024 ** 3;       // 무료 저장 용량 기준 5GB
 const MAX_FILE = 100 * 1024 * 1024;     // 파일당 최대 100MB
@@ -685,7 +685,7 @@ function timelineHTML(list) {
   flush();
   return html;
 }
-const COLS_MIN = 2, COLS_MAX = 10, COLS_DEFAULT = 7;
+const COLS_MIN = 2, COLS_MAX = 10, COLS_DEFAULT = 8;
 const getCols = () => { const v = LS.get("cols"); return v >= COLS_MIN && v <= COLS_MAX ? v : COLS_DEFAULT; };
 function applyCols() {
   const box = document.getElementById("list"), n = getCols();
