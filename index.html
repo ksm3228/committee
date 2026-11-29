@@ -116,7 +116,8 @@ main{max-width:1100px;margin:0 auto;padding:12px 12px 100px}
 .side-dim,.side-toggle{display:none}
 .crumb-bar{display:flex;align-items:center;gap:8px;margin-bottom:2px;min-height:36px}
 .crumb{flex:1;font-size:17px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sec-t{font-size:13px;color:var(--muted);font-weight:600;margin:12px 2px 6px}
+.sec-t{font-size:13px;color:var(--muted);font-weight:600;margin:14px 2px 6px}
+.flist+.grid,.grid+.flist{margin-top:6px}
 .flist{background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .frow{display:flex;align-items:center;gap:10px;padding:7px 8px 7px 10px;border-top:1px solid var(--line);cursor:pointer;min-height:42px}
 .frow:first-child{border-top:0}.frow:hover{background:#f8f9fb}
@@ -147,7 +148,7 @@ import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, qu
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v2.0";
+const VERSION = "v2.1";
 const SITE_TITLE = "위원회 자료실";
 const FREE_BYTES = 5 * 1024 ** 3;       // 무료 저장 용량 기준 5GB
 const MAX_FILE = 100 * 1024 * 1024;     // 파일당 최대 100MB
@@ -644,14 +645,28 @@ function rowHTML(f) {
     <span class="fr-name">${esc(f.name)}</span><span class="fr-meta">${curEventObj() ? "" : `<span class="fr-ev">${esc(S.events.find(e => e.id === f.eventId)?.title || "")}</span> · `}${fmtSize(f.size)}<span class="who"> · ${esc(f.uploaderName)}</span> · ${fmtDate(f.createdAt)}</span>
     <button class="mini" data-a="more">⋯</button></div>`;
 }
+// 최근 올린 것부터: 날짜별로 묶고, 같은 날 안에서는 올린 순서대로 문서(한 줄)·사진(바둑판)을 이어서 표시
+function timelineHTML(list) {
+  const dayKey = f => { const d = new Date(tsMs(f.createdAt)); return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`; };
+  const wk = ["일", "월", "화", "수", "목", "금", "토"];
+  let html = "", day = null, run = null, buf = [];
+  const flush = () => { if (!buf.length) return; html += run === "m" ? `<div class="grid">${buf.map(tileHTML).join("")}</div>` : `<div class="flist">${buf.map(rowHTML).join("")}</div>`; buf = []; };
+  list.forEach(f => {
+    const k = dayKey(f), t = isMedia(f) ? "m" : "d";
+    if (k !== day) { flush(); day = k; run = null; const d = new Date(tsMs(f.createdAt)); html += `<div class="sec-t">${k} (${wk[d.getDay()]})</div>`; }
+    if (t !== run) { flush(); run = t; }
+    buf.push(f);
+  });
+  flush();
+  return html;
+}
 function drawList() {
   const box = document.getElementById("list"); if (!box) return;
   const list = visibleFiles(), docs = list.filter(f => !isMedia(f)), media = list.filter(isMedia);
   box.className = S.selMode ? "selmode" : "";
   box.innerHTML = !list.length
     ? `<div class="empty">${S.search ? "검색 결과가 없습니다." : "아직 올린 파일이 없습니다.<br>오른쪽 아래 <b>＋ 올리기</b>로 사진이나 파일을 올려보세요."}</div>`
-    : `${docs.length ? `<div class="sec-t">파일 ${docs.length}</div><div class="flist">${docs.map(rowHTML).join("")}</div>` : ""}
-       ${media.length ? `<div class="sec-t">사진 · 동영상 ${media.length}</div><div class="grid">${media.map(tileHTML).join("")}</div>` : ""}
+    : timelineHTML(list) + `
        ${S.hasMore ? `<div style="text-align:center;margin:16px 0"><button class="btn" id="moreAll">더 보기</button></div>` : ""}`;
   box.onclick = e => {
     if (e.target.closest("#moreAll")) { S.allLimit += PAGE; subscribeFiles(); return; }
