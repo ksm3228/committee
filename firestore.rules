@@ -8,6 +8,8 @@ service cloud.firestore {
     function myRole() { return get(userPath(request.auth.uid)).data.role; }
     function approved() { return hasDoc() && myRole() in ['member', 'admin']; }
     function isAdmin() { return hasDoc() && myRole() == 'admin'; }
+    // 왼쪽 연도·행사 편집: 관리자 + 관리자가 지정한 편집자
+    function isEditor() { return isAdmin() || (approved() && get(userPath(request.auth.uid)).data.get('editor', false) == true); }
 
     // 최초 가입자 = 관리자 지정용
     match /config/app {
@@ -46,13 +48,11 @@ service cloud.firestore {
     // 연도·행사: 승인 회원 누구나 추가, 수정·삭제는 관리자 또는 만든 사람
     match /years/{id} {
       allow read: if approved();
-      allow create: if approved() && request.resource.data.createdBy == request.auth.uid;
-      allow update, delete: if isAdmin() || (approved() && resource.data.createdBy == request.auth.uid);
+      allow create, update, delete: if isEditor();
     }
     match /events/{id} {
       allow read: if approved();
-      allow create: if approved() && request.resource.data.createdBy == request.auth.uid;
-      allow update, delete: if isAdmin() || (approved() && resource.data.createdBy == request.auth.uid);
+      allow create, update, delete: if isEditor();
     }
 
     match /files/{id} {

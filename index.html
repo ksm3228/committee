@@ -108,6 +108,7 @@ main{max-width:1100px;margin:0 auto;padding:12px 12px 100px}
 .item .info{min-width:0;flex:1}
 .item .nm{font-weight:600;word-break:break-all}
 .role{font-size:12px;padding:2px 8px;border-radius:10px;margin-left:6px;font-weight:600}
+.role.editor{background:#f3ecff;color:#7a3fd1}
 .role.admin{background:#e8f0ff;color:var(--pri)}.role.member{background:#eef7f1;color:var(--ok)}.role.pending{background:#fff4e0;color:var(--warn)}.role.blocked{background:#fdeceb;color:var(--danger)}
 .thumb-s{width:44px;height:44px;border-radius:6px;object-fit:cover;background:#eee;flex:0 0 auto}
 .section-t{font-weight:700;margin:16px 0 8px}
@@ -174,7 +175,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v3.4";
+const VERSION = "v3.5";
 const SITE_TITLE = "위원회 자료실";
 const FREE_BYTES = 5 * 1024 ** 3;       // 무료 저장 용량 기준 5GB
 const MAX_FILE = 100 * 1024 * 1024;     // 파일당 최대 100MB
@@ -335,7 +336,7 @@ onAuthStateChanged(auth, async u => {
     S.me = s.exists() ? { id: s.id, ...s.data() } : null;
     const role = S.me?.role;
     if (!S.me || role === "pending" || role === "blocked") { S.mainReady = false; unsubMainListeners(); return renderWaiting(); }
-    if (!S.mainReady || prev !== role) renderMain(); else updateHeader();
+    if (!S.mainReady || prev !== role) renderMain(); else { updateHeader(); if (!amEditor()) S.editMode = false; if (S.view === "files") { drawSide(); drawContent(); } }
   }, () => renderWaiting());
 });
 function unsubMainListeners() { ["folders","years","events","files","pending","users","site"].forEach(unsub); }
@@ -542,7 +543,8 @@ async function mergeFolders() {
 
 /* ===== 탐색: 폴더 › 연도 › 행사 ===== */
 const LS = { get(k) { try { return JSON.parse(localStorage.getItem("ca_" + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem("ca_" + k, JSON.stringify(v)); } catch {} } };
-const canEditNode = n => amAdmin() || (n && n.createdBy === S.user?.uid);
+const amEditor = () => amAdmin() || (S.me?.role === "member" && S.me?.editor === true);
+const canEditNode = n => amEditor();
 const yearsOf = fid => S.years.filter(y => y.folderId === fid).sort((a, b) => b.year - a.year);
 const evOrder = e => (typeof e.order === "number" ? e.order : tsMs(e.createdAt));
 const eventsOf = yid => S.events.filter(e => e.yearId === yid).sort((a, b) => evOrder(a) - evOrder(b));
@@ -594,7 +596,7 @@ function drawSide() {
   side.innerHTML = `<div class="side-head"><b>연도 · 행사</b>${mob ? `<button class="mini" data-a="closeSide">✕</button>` : ""}</div>
     <div class="ev ${!S.curEvent ? "on" : ""}" data-a="showAll"><span class="ev-t">전체 파일</span></div>
     ${treeHTML(mainFolderId())}${S.editMode ? `<button class="add-yr" data-a="addYear">＋ 연도 추가</button>` : ""}
-    <div class="side-foot"><button class="btn sm ${S.editMode ? "primary" : ""}" data-a="toggleEdit">${S.editMode ? "완료" : "편집"}</button></div>`;
+    ${amEditor() ? `<div class="side-foot"><button class="btn sm ${S.editMode ? "primary" : ""}" data-a="toggleEdit">${S.editMode ? "완료" : "편집"}</button></div>` : ""}`;
 }
 async function onSideClick(e) {
   const a = e.target.closest("[data-a]");
@@ -1126,11 +1128,11 @@ function adminMembers(body) {
       const me = u.id === S.user.uid; let act = "";
       if (!me) {
         if (u.role === "pending") act = `<button class="btn sm ok" data-a="approve">승인</button><button class="btn sm" data-a="block">거절</button>`;
-        else if (u.role === "member") act = `<button class="btn sm" data-a="block">차단</button><button class="btn sm" data-a="del">삭제</button>`;
+        else if (u.role === "member") act = `<button class="btn sm ${u.editor ? "" : "primary"}" data-a="${u.editor ? "unedit" : "edit"}">${u.editor ? "편집 권한 해제" : "편집 권한 주기"}</button><button class="btn sm" data-a="block">차단</button><button class="btn sm" data-a="del">삭제</button>`;
         else if (u.role === "admin") act = `<button class="btn sm" data-a="demote">관리자 해제</button>`;
         else if (u.role === "blocked") act = `<button class="btn sm" data-a="approve">차단 해제</button><button class="btn sm" data-a="del">삭제</button>`;
       }
-      return `<div class="item" data-id="${u.id}"><div class="info"><span class="nm">${esc(u.name)}${me ? " (나)" : ""}</span><span class="role ${u.role}">${label[u.role] || u.role}</span><div class="muted small">${esc(u.email)}</div></div><div class="row">${act}</div></div>`;
+      return `<div class="item" data-id="${u.id}"><div class="info"><span class="nm">${esc(u.name)}${me ? " (나)" : ""}</span><span class="role ${u.role}">${label[u.role] || u.role}</span>${u.role === "member" && u.editor ? `<span class="role editor">편집자</span>` : ""}<div class="muted small">${esc(u.email)}</div></div><div class="row">${act}</div></div>`;
     };
     const pend = us.filter(u => u.role === "pending"), rest = us.filter(u => u.role !== "pending");
     body.innerHTML = `<button class="btn primary" id="trB" style="width:100%">관리자 양도</button>
@@ -1144,6 +1146,8 @@ function adminMembers(body) {
     const a = b.dataset.a, r = doc(db, "users", u.id);
     try {
       if (a === "approve") { await updateDoc(r, { role: "member" }); toast(`${u.name}님을 승인했습니다.`); }
+      if (a === "edit") { await updateDoc(r, { editor: true }); toast(`${u.name}님에게 편집 권한을 주었습니다.`); }
+      if (a === "unedit") { await updateDoc(r, { editor: false }); toast(`${u.name}님의 편집 권한을 해제했습니다.`); }
       if (a === "block" && await confirmBox(`${esc(u.name)}님을 ${u.role === "pending" ? "거절" : "차단"}할까요?`, "확인", true)) await updateDoc(r, { role: "blocked" });
       if (a === "demote" && await confirmBox(`${esc(u.name)}님의 관리자 권한을 해제하고 일반 회원으로 바꿀까요?`)) await updateDoc(r, { role: "member" });
       if (a === "del" && await confirmBox(`${esc(u.name)}님을 회원 목록에서 삭제할까요?<br><span class="muted small">올린 파일은 그대로 남습니다. 다시 로그인하면 새로 가입 신청을 하게 됩니다.</span>`, "삭제", true)) await deleteDoc(r);
