@@ -148,6 +148,12 @@ main{max-width:1100px;margin:0 auto;padding:12px 12px 100px}
 .sec-t.month-t{font-size:15px;color:var(--text);border-bottom:2px solid var(--text);padding-bottom:4px;margin-top:20px}
 .sec-t{font-size:13px;color:var(--muted);font-weight:600;margin:14px 2px 6px}
 .flist+.grid,.grid+.flist{margin-top:6px}
+.ord-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;max-height:52vh;overflow:auto}
+.ord-t{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:#eef0f3;border:2px solid transparent;cursor:pointer;user-select:none}
+.ord-t img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.ord-t .on{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:4px;font-size:11px;color:#555;word-break:break-all;text-align:center}
+.ord-t .no{position:absolute;top:4px;left:4px;min-width:24px;height:24px;border-radius:12px;background:rgba(0,0,0,.35);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 6px;border:2px solid #fff}
+.ord-t.picked{border-color:var(--pri)}.ord-t.picked .no{background:var(--pri)}
 .flist{background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .frow{display:flex;align-items:center;gap:10px;padding:7px 8px 7px 10px;border-top:1px solid var(--line);cursor:pointer;min-height:42px}
 .frow:first-child{border-top:0}.frow:hover{background:#f8f9fb}
@@ -178,7 +184,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v3.9";
+const VERSION = "v4.0";
 const SITE_TITLE = "가정상담위 자료실";
 const getTitle = () => { if (S.title) return S.title; try { return localStorage.getItem("ca_title") || SITE_TITLE; } catch { return SITE_TITLE; } };
 function applyTitle() {
@@ -820,12 +826,15 @@ function subscribeFiles() {
     : query(fc, where("folderId", "==", S.cur), where("deleted", "==", false));
   const u = onSnapshot(q, s => {
     S.hasMore = !ev && all && s.size >= S.allLimit;
-    S.files = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(f => !f.deleted).sort((a, b) => tsMs(b.createdAt) - tsMs(a.createdAt));
+    S.files = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(f => !f.deleted).sort(fileCmp);
     drawList();
   }, e => { console.error(e); const b = document.getElementById("list"); if (b) b.innerHTML = `<div class="empty">파일 목록을 불러오지 못했습니다.<br><span class="small">(${esc(e.code || e.message)})</span></div>`; });
   S.unsubs.files = () => { u(); subKey = null; };
 }
 const isMedia = f => f.kind === "image" || f.kind === "video";
+// 최근 올린 묶음이 위로, 한 묶음 안에서는 올릴 때 정한 순서(1,2,3…)대로
+const batchOf = f => typeof f.batch === "number" ? f.batch : tsMs(f.createdAt);
+const fileCmp = (a, b) => (batchOf(b) - batchOf(a)) || ((a.idx ?? 0) - (b.idx ?? 0)) || (tsMs(b.createdAt) - tsMs(a.createdAt));
 const visibleFiles = () => { const q = S.search.trim().toLowerCase(); return q ? S.files.filter(f => f.name.toLowerCase().includes(q)) : S.files; };
 function tileHTML(f) {
   const sel = S.sel.has(f.id) ? "sel" : "";
@@ -1057,7 +1066,7 @@ async function prepare(f) {
   }
   return out;
 }
-async function uploadOne(f, folderId, eventId, onProg) {
+async function uploadOne(f, folderId, eventId, onProg, batch, idx) {
   const p = await prepare(f);
   const id = doc(collection(db, "files")).id;
   const base = `files/${S.user.uid}/${id}/`;
@@ -1075,10 +1084,33 @@ async function uploadOne(f, folderId, eventId, onProg) {
     await uploadBytes(ref(st, thumbPath), p.thumb, { contentType: "image/jpeg", cacheControl: "public, max-age=31536000" });
     thumbUrl = await getDownloadURL(ref(st, thumbPath)); thumbSize = p.thumb.size;
   }
-  await setDoc(doc(db, "files", id), { name: p.name, folderId, eventId, kind: p.kind, type: p.type, size: p.blob.size, thumbSize, path, thumbPath, url, thumbUrl, uploaderUid: S.user.uid, uploaderName: S.me.name, createdAt: serverTimestamp(), deleted: false, ...(uploadMonth ? { month: uploadMonth } : {}) });
+  await setDoc(doc(db, "files", id), { name: p.name, folderId, eventId, kind: p.kind, type: p.type, size: p.blob.size, thumbSize, path, thumbPath, url, thumbUrl, uploaderUid: S.user.uid, uploaderName: S.me.name, createdAt: serverTimestamp(), deleted: false, batch, idx, ...(uploadMonth ? { month: uploadMonth } : {}) });
   setDoc(doc(db, "stats", "usage"), { bytes: increment(p.blob.size + thumbSize), count: increment(1) }, { merge: true }).catch(() => {});
 }
 let uploading = false, uploadMonth = null;
+// 올리기 전 순서 정하기: 원하는 순서대로 누르면 1,2,3… 번호가 붙고, 안 누른 것은 뒤에 원래 순서로
+function orderFiles(files) {
+  return new Promise(res => {
+    const urls = files.map(f => /^image\//.test(f.type) ? URL.createObjectURL(f) : null);
+    let pick = [];
+    const m = modal(`<h3>올릴 순서 정하기 (${files.length}개)</h3>
+      <p class="muted small" style="margin:0">원하는 순서대로 사진을 누르세요. 다시 누르면 번호가 빠집니다. 번호 없는 것은 뒤에 붙습니다.</p>
+      <div class="ord-grid" id="ordG"></div>
+      <div class="row between"><button class="btn sm" id="ordR">초기화</button><div class="row"><button class="btn" data-close>취소</button><button class="btn primary" id="ordOk">올리기</button></div></div>`);
+    const g = m.querySelector("#ordG");
+    const draw = () => {
+      g.innerHTML = files.map((f, i) => { const n = pick.indexOf(i);
+        return `<div class="ord-t ${n >= 0 ? "picked" : ""}" data-i="${i}"><div class="on">${esc(f.name)}</div>${urls[i] ? `<img src="${urls[i]}" alt="" onerror="this.remove()">` : ""}${n >= 0 ? `<span class="no">${n + 1}</span>` : ""}</div>`; }).join("");
+      m.querySelector("#ordOk").textContent = pick.length ? `이 순서로 올리기` : "그대로 올리기";
+    };
+    const done = v => { urls.forEach(u => u && URL.revokeObjectURL(u)); res(v); };
+    g.onclick = e => { const t = e.target.closest("[data-i]"); if (!t) return; const i = +t.dataset.i, k = pick.indexOf(i); k >= 0 ? pick.splice(k, 1) : pick.push(i); draw(); };
+    m.querySelector("#ordR").onclick = () => { pick = []; draw(); };
+    m.querySelector("#ordOk").onclick = () => { const rest = files.map((_, i) => i).filter(i => !pick.includes(i)); m.remove(); done([...pick, ...rest].map(i => files[i])); };
+    m.addEventListener("click", e => { if (e.target === m || e.target.closest("[data-close]")) done(null); });
+    draw();
+  });
+}
 async function uploadFiles(files) {
   if (!files.length) return;
   if (uploading) return toast("이전 업로드가 끝난 뒤 다시 올려주세요.");
@@ -1100,7 +1132,9 @@ async function uploadFiles(files) {
   files = files.filter(f => f.size <= MAX_FILE);
   if (big.length) toast(`${big.length}개는 ${fmtSize(MAX_FILE)}를 넘어 제외했습니다.`, 3500);
   if (!files.length) return;
+  if (files.length > 1) { const o = await orderFiles(files); if (!o) return; files = o; }
   uploading = true;
+  const batch = Date.now();
   const folderId = ev.folderId, eventId = ev.id, folderName = ev.title;
   const panel = document.getElementById("upPanel"); panel.classList.remove("hide");
   const prog = new Array(files.length).fill(0); let done = 0; const fails = [];
@@ -1113,7 +1147,7 @@ async function uploadFiles(files) {
   const worker = async () => {
     while (next < files.length) {
       const i = next++;
-      try { await uploadOne(files[i], folderId, eventId, v => { prog[i] = v * 0.95; draw(); }); }
+      try { await uploadOne(files[i], folderId, eventId, v => { prog[i] = v * 0.95; draw(); }, batch, i); }
       catch (e) { console.error(e); fails.push(files[i].name); }
       prog[i] = 1; done++; draw();
     }
