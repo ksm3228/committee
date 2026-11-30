@@ -143,6 +143,7 @@ main{max-width:1100px;margin:0 auto;padding:12px 12px 100px}
 .side-dim,.side-toggle{display:none}
 .crumb-bar{display:flex;align-items:center;gap:8px;margin-bottom:2px;min-height:36px}
 .crumb{flex:1;font-size:17px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sec-t.month-t{font-size:15px;color:var(--text);border-bottom:2px solid var(--text);padding-bottom:4px;margin-top:20px}
 .sec-t{font-size:13px;color:var(--muted);font-weight:600;margin:14px 2px 6px}
 .flist+.grid,.grid+.flist{margin-top:6px}
 .flist{background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
@@ -175,7 +176,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v3.7";
+const VERSION = "v3.8";
 const SITE_TITLE = "가정상담위 자료실";
 const getTitle = () => { if (S.title) return S.title; try { return localStorage.getItem("ca_title") || SITE_TITLE; } catch { return SITE_TITLE; } };
 function applyTitle() {
@@ -671,15 +672,18 @@ async function chunkedUpdate(refs, data) { for (let i = 0; i < refs.length; i +=
 async function filesOfEvent(evId) { return (await getDocs(query(collection(db, "files"), where("eventId", "==", evId)))).docs; }
 const trashData = () => ({ deleted: true, deletedAt: serverTimestamp(), deletedBy: S.me.name });
 const NEED_ADMIN = "다른 사람이 만든 행사나 올린 파일이 있어 관리자만 할 수 있습니다.";
-function pickOne(title, opts, okText = "확인") {
+function pickOne(title, opts, okText = "확인", defVal = null) {
   return new Promise(res => {
     if (!opts.length) { toast("고를 수 있는 대상이 없습니다."); return res(null); }
-    const m = modal(`<h3>${esc(title)}</h3><select id="pk">${opts.map(o => `<option value="${o.value}">${esc(o.label)}</option>`).join("")}</select>
+    const m = modal(`<h3>${esc(title)}</h3><select id="pk">${opts.map(o => `<option value="${o.value}" ${String(o.value) === String(defVal) ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select>
       <div class="row end"><button class="btn" data-close>취소</button><button class="btn primary" id="okB">${okText}</button></div>`);
     m.addEventListener("click", e => { if (e.target === m || e.target.closest("[data-close]")) res(null); });
     m.querySelector("#okB").onclick = () => { const v = m.querySelector("#pk").value; m.remove(); res(v); };
   });
 }
+const isMinutes = ev => !!ev && /회의록/.test(ev.title || "");
+const monthOf = f => (f.month >= 1 && f.month <= 12) ? f.month : new Date(tsMs(f.createdAt)).getMonth() + 1;
+const monthOpts = () => Array.from({ length: 12 }, (_, i) => ({ value: i + 1, label: `${i + 1}월` }));
 function allEventsOpts(excludeId) {
   const out = [];
   S.folders.forEach(f => yearsOf(f.id).forEach(y => eventsOf(y.id).forEach(e => { if (e.id !== excludeId) out.push({ value: e.id, label: pathOf(e.id) }); })));
@@ -852,6 +856,19 @@ function applyCols() {
   const zi = document.getElementById("zIn"), zo = document.getElementById("zOut");
   if (zi) zi.disabled = n <= COLS_MIN; if (zo) zo.disabled = n >= COLS_MAX;
 }
+function runsHTML(items) {
+  let html = "", run = null, buf = [];
+  const flush = () => { if (!buf.length) return; html += run === "m" ? `<div class="grid">${buf.map(tileHTML).join("")}</div>` : `<div class="flist">${buf.map(rowHTML).join("")}</div>`; buf = []; };
+  items.forEach(f => { const t = isMedia(f) ? "m" : "d"; if (t !== run) { flush(); run = t; } buf.push(f); });
+  flush(); return html;
+}
+// 회의록: 월별로 묶어 최근 월(12월)이 위로
+function monthTimelineHTML(list) {
+  const groups = {};
+  list.forEach(f => (groups[monthOf(f)] = groups[monthOf(f)] || []).push(f));
+  return Object.keys(groups).map(Number).sort((a, b) => b - a)
+    .map(m => `<div class="sec-t month-t">${m}월 회의록 <span class="muted">(${groups[m].length})</span></div>${runsHTML(groups[m])}`).join("");
+}
 function drawList() {
   const box = document.getElementById("list"); if (!box) return;
   applyCols();
@@ -859,7 +876,7 @@ function drawList() {
   box.className = S.selMode ? "selmode" : "";
   box.innerHTML = !list.length
     ? `<div class="empty">${S.search ? "검색 결과가 없습니다." : "아직 올린 파일이 없습니다.<br>오른쪽 아래 <b>＋ 올리기</b>로 사진이나 파일을 올려보세요."}</div>`
-    : timelineHTML(list) + `
+    : (isMinutes(curEventObj()) ? monthTimelineHTML(list) : timelineHTML(list)) + `
        ${S.hasMore ? `<div style="text-align:center;margin:16px 0"><button class="btn" id="moreAll">더 보기</button></div>` : ""}`;
   box.onclick = e => {
     if (e.target.closest("#moreAll")) { S.allLimit += PAGE; subscribeFiles(); return; }
@@ -948,6 +965,7 @@ function openFileMenu(f) {
   const m = modal(`<h3 style="word-break:break-all">${esc(f.name)}</h3>
     <p class="muted small">${esc(f.uploaderName)} · ${fmtDate(f.createdAt)} · ${fmtSize(f.size)}</p>
     <button class="btn primary" data-a="dl">다운로드</button>
+    ${ed && isMinutes(S.events.find(e => e.id === f.eventId)) ? `<button class="btn" data-a="month">월 변경 (지금 ${monthOf(f)}월)</button>` : ""}
     ${ed ? `<button class="btn" data-a="ren">이름 변경</button><button class="btn" data-a="mv">다른 행사로 이동</button><button class="btn danger" data-a="del">삭제</button>` : ""}
     <button class="btn" data-close>닫기</button>`);
   m.addEventListener("click", async e => {
@@ -955,6 +973,7 @@ function openFileMenu(f) {
     m.remove();
     if (a === "dl") downloadFile(f);
     if (a === "ren") renameFile(f);
+    if (a === "month") { const m = await pickOne("몇 월 회의록인가요?", monthOpts(), "변경", monthOf(f)); if (m) { try { await updateDoc(doc(db, "files", f.id), { month: parseInt(m, 10) }); toast(`${m}월로 옮겼습니다.`); } catch (er) { toast(er.code === "permission-denied" ? "권한이 없습니다. Firestore 규칙을 다시 게시해 주세요." : "실패: " + er.code, 4000); } } }
     if (a === "mv") moveFiles([f]);
     if (a === "del") trashFiles([f]);
   });
@@ -1047,10 +1066,10 @@ async function uploadOne(f, folderId, eventId, onProg) {
     await uploadBytes(ref(st, thumbPath), p.thumb, { contentType: "image/jpeg", cacheControl: "public, max-age=31536000" });
     thumbUrl = await getDownloadURL(ref(st, thumbPath)); thumbSize = p.thumb.size;
   }
-  await setDoc(doc(db, "files", id), { name: p.name, folderId, eventId, kind: p.kind, type: p.type, size: p.blob.size, thumbSize, path, thumbPath, url, thumbUrl, uploaderUid: S.user.uid, uploaderName: S.me.name, createdAt: serverTimestamp(), deleted: false });
+  await setDoc(doc(db, "files", id), { name: p.name, folderId, eventId, kind: p.kind, type: p.type, size: p.blob.size, thumbSize, path, thumbPath, url, thumbUrl, uploaderUid: S.user.uid, uploaderName: S.me.name, createdAt: serverTimestamp(), deleted: false, ...(uploadMonth ? { month: uploadMonth } : {}) });
   setDoc(doc(db, "stats", "usage"), { bytes: increment(p.blob.size + thumbSize), count: increment(1) }, { merge: true }).catch(() => {});
 }
-let uploading = false;
+let uploading = false, uploadMonth = null;
 async function uploadFiles(files) {
   if (!files.length) return;
   if (uploading) return toast("이전 업로드가 끝난 뒤 다시 올려주세요.");
@@ -1061,6 +1080,12 @@ async function uploadFiles(files) {
     const id = await pickOne(`${files.length}개를 올릴 행사`, opts, "올리기");
     if (!id) return;
     ev = S.events.find(e => e.id === id);
+  }
+  uploadMonth = null;
+  if (isMinutes(ev)) {
+    const m = await pickOne(`몇 월 회의록인가요? (${files.length}개)`, monthOpts(), "올리기", new Date().getMonth() + 1);
+    if (!m) return;
+    uploadMonth = parseInt(m, 10);
   }
   const big = files.filter(f => f.size > MAX_FILE);
   files = files.filter(f => f.size <= MAX_FILE);

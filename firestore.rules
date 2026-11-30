@@ -62,7 +62,7 @@ service cloud.firestore {
         && request.resource.data.deleted == false;
       allow update: if isAdmin() || (approved()
         && resource.data.uploaderUid == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'folderId', 'eventId', 'deleted', 'deletedAt', 'deletedBy']));
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'folderId', 'eventId', 'month', 'deleted', 'deletedAt', 'deletedBy']));
       allow delete: if isAdmin();
     }
 
