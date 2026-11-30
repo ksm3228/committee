@@ -61,7 +61,7 @@ header .title{font-weight:700;font-size:17px;flex:1;min-width:0;line-height:1.5}
 .icon-btn#meBtn{display:inline-flex;align-items:center;justify-content:center;padding:6px 8px;color:var(--text)}
 .icon-btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:6px 10px;font-size:13px;position:relative;white-space:nowrap;min-height:34px}
 .badge{position:absolute;top:-6px;right:-6px;background:var(--danger);color:#fff;border-radius:10px;font-size:11px;padding:1px 6px}
-main{max-width:1100px;margin:0 auto;padding:12px 12px 100px}
+main{max-width:none;margin:0;padding:12px 16px 100px}
 .chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:0 0 auto;border:1px solid var(--line);background:#fff;border-radius:20px;padding:7px 14px;font-size:14px}
@@ -191,7 +191,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v5.0";
+const VERSION = "v5.1";
 const SITE_TITLE = "가정상담위 자료실";
 const getTitle = () => { if (S.title) return S.title; try { return localStorage.getItem("ca_title") || SITE_TITLE; } catch { return SITE_TITLE; } };
 function applyTitle() {
