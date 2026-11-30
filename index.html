@@ -175,7 +175,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v3.6";
+const VERSION = "v3.7";
 const SITE_TITLE = "가정상담위 자료실";
 const getTitle = () => { if (S.title) return S.title; try { return localStorage.getItem("ca_title") || SITE_TITLE; } catch { return SITE_TITLE; } };
 function applyTitle() {
@@ -269,7 +269,6 @@ function renderLogin() {
     <div class="err" id="lErr"></div>
     <button class="btn primary" id="eBtn">로그인</button>
     <div class="row between small"><a id="tgl">처음이신가요? 회원가입</a><a id="rst">비밀번호 찾기</a></div>
-    <div class="ver">${VERSION}</div>
   </div></div>`;
   const err = m => document.getElementById("lErr").textContent = m || "";
   document.getElementById("gBtn").onclick = async () => {
@@ -365,7 +364,7 @@ function renderMain() {
   S.mainReady = true;
   unsubMainListeners();
   app.innerHTML = `
-  <header id="hdr"><div class="hrow"><div class="title"><span id="siteTitle">${esc(getTitle())}</span>${amAdmin() ? `<button class="mini" id="titleEdit" title="제목 수정">✎</button>` : ""}<span class="hver">${VERSION}</span></div><div class="hdr-r">
+  <header id="hdr"><div class="hrow"><div class="title"><span id="siteTitle">${esc(getTitle())}</span>${amAdmin() ? `<button class="mini" id="titleEdit" title="제목 수정">✎</button>` : ""}${amAdmin() ? `<span class="hver">${VERSION}</span>` : ""}</div><div class="hdr-r">
     ${amAdmin() ? `<button class="icon-btn" id="adminBtn">관리<span id="pBadge" class="badge hide"></span></button>` : ""}
     <button class="icon-btn" id="meBtn"></button></div></div>${historyHTML()}<div id="chips" class="hide"></div></header>
   <main id="main"></main>
@@ -1104,7 +1103,7 @@ function setupDrop() {
 /* ===== 내 정보 ===== */
 function openMe() {
   const m = modal(`<h3>내 정보</h3><p>${esc(S.me.name)} <span class="role ${S.me.role}">${S.me.role === "admin" ? "관리자" : "회원"}</span><br><span class="muted small">${esc(S.user.email)}</span></p>
-    <button class="btn" id="nmB">이름 변경</button><button class="btn danger" id="loB">로그아웃</button><button class="btn" data-close>닫기</button><div class="ver">${VERSION}</div>`);
+    <button class="btn" id="nmB">이름 변경</button><button class="btn danger" id="loB">로그아웃</button><button class="btn" data-close>닫기</button>${amAdmin() ? `<div class="ver">${VERSION}</div>` : ""}`);
   m.querySelector("#nmB").onclick = async () => { m.remove(); const n = await promptBox("이름 변경", S.me.name); if (n) { await updateDoc(doc(db, "users", S.user.uid), { name: n }); toast("변경했습니다."); } };
   m.querySelector("#loB").onclick = () => { m.remove(); signOut(auth); };
 }
