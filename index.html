@@ -46,6 +46,8 @@ header .chips{padding:0 0 8px}
 .hist:not(.open) .hist-foot{display:none}
 .hist-tg{display:block;margin:6px auto 0;font-size:13px;color:var(--pri);padding:4px 14px;border:1px solid #d6e2fb;background:#f2f6ff;border-radius:16px}
 .hist:not(.open) .hist-tg{margin-top:-10px;position:relative}
+.hist.closed .hist-body{display:none}
+.hist.closed .hist-tg{margin-top:0}
 .hist-t{font-weight:700;margin:8px 0 2px;color:var(--text)}
 .hist-row{display:flex;gap:10px;padding:5px 0;border-top:1px dashed #e6e8ec}
 .hist-t+.hist-row{border-top:0}
@@ -203,7 +205,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v5.3";
+const VERSION = "v5.4";
 const SITE_TITLE = "가정상담위 자료실";
 const getTitle = () => { if (S.title) return S.title; try { return localStorage.getItem("ca_title") || SITE_TITLE; } catch { return SITE_TITLE; } };
 function applyTitle() {
@@ -514,7 +516,7 @@ function drawHistory() {
   const eb = document.getElementById("histEdit"); if (eb) eb.onclick = editHistory;
   const h = document.getElementById("hist"), tg = document.getElementById("histTg");
   const setTg = () => { tg.textContent = h.classList.contains("open") ? "이전 사역 접기 ▴" : "이전 사역 펼쳐보기 ▾"; };
-  tg.onclick = () => { h.classList.toggle("open"); body.scrollTop = 0; setTg(); };
+  tg.onclick = () => { if (h.classList.contains("open")) { h.classList.remove("open"); h.classList.add("closed"); } else { h.classList.remove("closed"); h.classList.add("open"); } body.scrollTop = 0; setTg(); };
   body.onclick = e => { if (!h.classList.contains("open") && !e.target.closest("button")) { h.classList.add("open"); setTg(); } };
   setTg();
 }
