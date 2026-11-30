@@ -45,7 +45,7 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // 연도·행사: 승인 회원 누구나 추가, 수정·삭제는 관리자 또는 만든 사람
+    // 연도·행사: 관리자와 편집자만 추가·수정·삭제
     match /years/{id} {
       allow read: if approved();
       allow create, update, delete: if isEditor();
