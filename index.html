@@ -229,14 +229,13 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v5.7";
+const VERSION = "v5.8";
 const SITE_TITLE = "가정상담위 자료실";
-// 가입 신청 알림 (Google Apps Script 웹 앱 주소 — 비어 있으면 알림 안 보냄)
-const NOTIFY_URL = "";
-const NOTIFY_KEY = "gajeong-committee-2026";
-function notifySignup(name, email) {
-  if (!NOTIFY_URL) return;
-  try { fetch(NOTIFY_URL, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ key: NOTIFY_KEY, type: "signup", name, email, site: location.href.split("#")[0] }) }).catch(() => {}); } catch {}
+// 가입 신청 알림: 회계 장부 Apps Script를 함께 사용 (카톡 나와의 채팅 + Gmail)
+const NOTIFY_URL = "https://script.google.com/macros/s/AKfycbxq4x9oKFnPN8Cho2ubgUMW2ApKDco-pH_jJpDC4iMp82lIxn8zPrGihjV6kKKq8kiB/exec";
+function notifySignup(u) {
+  if (!NOTIFY_URL || !u) return;
+  u.getIdToken().then(t => fetch(NOTIFY_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "signup", site: "committee", idToken: t }) })).catch(() => {});
 }
 const getTitle = () => { if (S.title) return S.title; try { return localStorage.getItem("ca_title") || SITE_TITLE; } catch { return SITE_TITLE; } };
 function applyTitle() {
@@ -385,7 +384,7 @@ async function ensureUserDoc(u) {
     await setDoc(doc(db, "stats", "usage"), { bytes: 0, count: 0 });
   } else {
     await setDoc(r, { ...base, role: "pending" });
-    notifySignup(name, u.email || "");
+    notifySignup(u);
   }
 }
 
