@@ -39,15 +39,13 @@ a{color:var(--pri);cursor:pointer;text-decoration:none}
 header{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--line);padding:10px 14px 0;padding-top:max(10px,env(safe-area-inset-top))}
 .hrow{display:flex;justify-content:space-between;align-items:center;padding-bottom:8px}
 header .chips{padding:0 0 8px}
-.hist{margin:0 0 8px}
-.hist summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--pri);padding:4px 10px;border:1px solid #d6e2fb;background:#f2f6ff;border-radius:16px;user-select:none}
-.hist summary::-webkit-details-marker{display:none}
-.hist summary::before{content:"▸";font-size:11px}
-.hist[open] summary::before{content:"▾"}
-.hist .hist-close,.hist[open] .hist-open{display:none}
-.hist[open] .hist-close{display:inline}
-.hist-body{margin-top:8px;max-height:50vh;overflow:auto;background:#fafbfc;border:1px solid var(--line);border-radius:10px;padding:4px 12px 10px;font-size:14px;line-height:1.5}
-.hist-t{font-weight:700;margin:12px 0 4px;color:var(--text)}
+.hist{margin:0 0 8px;position:relative}
+.hist-body{max-height:50vh;overflow:auto;background:#fafbfc;border:1px solid var(--line);border-radius:10px;padding:2px 12px 10px;font-size:14px;line-height:1.5}
+.hist:not(.open) .hist-body{max-height:4.6em;overflow:hidden;padding-bottom:0;-webkit-mask-image:linear-gradient(#000 45%,transparent);mask-image:linear-gradient(#000 45%,transparent);cursor:pointer}
+.hist:not(.open) .hist-foot{display:none}
+.hist-tg{display:block;margin:6px auto 0;font-size:13px;color:var(--pri);padding:4px 14px;border:1px solid #d6e2fb;background:#f2f6ff;border-radius:16px}
+.hist:not(.open) .hist-tg{margin-top:-10px;position:relative}
+.hist-t{font-weight:700;margin:8px 0 2px;color:var(--text)}
 .hist-row{display:flex;gap:10px;padding:5px 0;border-top:1px dashed #e6e8ec}
 .hist-t+.hist-row{border-top:0}
 .hist-d{flex:0 0 150px;color:var(--pri);font-weight:600;font-size:13px}
@@ -175,7 +173,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v3.1";
+const VERSION = "v3.2";
 const SITE_TITLE = "위원회 자료실";
 const FREE_BYTES = 5 * 1024 ** 3;       // 무료 저장 용량 기준 5GB
 const MAX_FILE = 100 * 1024 * 1024;     // 파일당 최대 100MB
@@ -361,7 +359,7 @@ function renderMain() {
   app.innerHTML = `
   <header id="hdr"><div class="hrow"><div class="title">${SITE_TITLE}<span class="hver">${VERSION}</span></div><div class="hdr-r">
     ${amAdmin() ? `<button class="icon-btn" id="adminBtn">관리<span id="pBadge" class="badge hide"></span></button>` : ""}
-    <button class="icon-btn" id="meBtn"></button></div></div>${historyHTML()}<div class="chips" id="chips"></div></header>
+    <button class="icon-btn" id="meBtn"></button></div></div>${historyHTML()}<div id="chips" class="hide"></div></header>
   <main id="main"></main>
   <input type="file" id="fileInput" multiple hidden>
   <div id="upPanel" class="up-panel hide"></div>`;
@@ -389,9 +387,9 @@ function renderMain() {
     S.foldersLoaded = true;
     S.folders = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order || 0) - (b.order || 0));
     if (S.cur !== "ALL" && !S.folders.find(f => f.id === S.cur)) selectFolder("ALL");
-    if (S.view === "files") renderView(); else if (S.adminTab === "folders") renderAdminBody();
+    if (S.view === "files") renderView();
   }, e => loadErr("폴더 목록", e));
-  if (amAdmin()) migrateOrphans();
+  if (amAdmin()) migrateOrphans().then(mergeFolders);
   S.unsubs.years = onSnapshot(collection(db, "years"), s => { S.years = s.docs.map(d => ({ id: d.id, ...d.data() })); if (S.view === "files") { drawSide(); refreshContent(); } }, e => loadErr("연도 목록", e));
   S.unsubs.events = onSnapshot(collection(db, "events"), s => { S.events = s.docs.map(d => ({ id: d.id, ...d.data() })); if (S.view === "files") { drawSide(); refreshContent(); } }, e => loadErr("행사 목록", e));
   renderView();
@@ -440,7 +438,7 @@ function histParse(text) {
   return secs;
 }
 function historyHTML() {
-  return `<details class="hist" id="hist"><summary><span class="hist-open">이전 사역 펼쳐보기</span><span class="hist-close">이전 사역 접기</span></summary><div class="hist-body" id="histBody"></div></details>`;
+  return `<div class="hist" id="hist"><div class="hist-body" id="histBody"></div><button class="hist-tg" id="histTg">이전 사역 펼쳐보기 ▾</button></div>`;
 }
 function drawHistory() {
   const body = document.getElementById("histBody"); if (!body) return;
@@ -451,6 +449,11 @@ function drawHistory() {
       : `<div class="hist-row"><span class="hist-d">${esc(line.slice(0, i))}</span><span class="hist-c">${esc(line.slice(i + 3))}</span></div>`;
   }).join("")}`).join("") + (amAdmin() ? `<div class="hist-foot"><button class="btn sm" id="histEdit">내용 편집</button></div>` : "");
   const eb = document.getElementById("histEdit"); if (eb) eb.onclick = editHistory;
+  const h = document.getElementById("hist"), tg = document.getElementById("histTg");
+  const setTg = () => { tg.textContent = h.classList.contains("open") ? "이전 사역 접기 ▴" : "이전 사역 펼쳐보기 ▾"; };
+  tg.onclick = () => { h.classList.toggle("open"); body.scrollTop = 0; setTg(); };
+  body.onclick = e => { if (!h.classList.contains("open") && !e.target.closest("button")) { h.classList.add("open"); setTg(); } };
+  setTg();
 }
 function editHistory() {
   const m = modal(`<h3>이전 사역 편집</h3>
@@ -496,6 +499,46 @@ async function migrateOrphans() {
   finally { migrating = false; }
 }
 
+/* ===== 폴더 탭 폐지(v3.2): 다른 폴더의 연도·행사·파일을 첫 폴더로 합치기 (관리자 1회) ===== */
+let merging = false;
+async function mergeFolders() {
+  if (merging) return; merging = true;
+  try {
+    const fd = (await getDocs(collection(db, "folders"))).docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order || 0) - (b.order || 0));
+    if (fd.length < 2) return;
+    const main = fd[0];
+    const years = (await getDocs(collection(db, "years"))).docs.map(d => ({ id: d.id, ...d.data() }));
+    const events = (await getDocs(collection(db, "events"))).docs.map(d => ({ id: d.id, ...d.data() }));
+    let moved = 0;
+    for (const other of fd.slice(1)) {
+      for (const y of years.filter(x => x.folderId === other.id)) {
+        let target = years.find(x => x.folderId === main.id && x.year === y.year);
+        if (!target) { await updateDoc(doc(db, "years", y.id), { folderId: main.id }); y.folderId = main.id; target = null; }
+        for (const ev of events.filter(e => e.yearId === y.id)) {
+          const fdocs = await filesOfEvent(ev.id);
+          const same = target && events.find(e => e.yearId === target.id && e.title.trim() === ev.title.trim());
+          if (same) {
+            await chunkedUpdate(fdocs.map(d => d.ref), { eventId: same.id, folderId: main.id });
+            await deleteDoc(doc(db, "events", ev.id));
+          } else {
+            await chunkedUpdate(fdocs.map(d => d.ref), { folderId: main.id });
+            const upd = { folderId: main.id }; if (target) upd.yearId = target.id;
+            await updateDoc(doc(db, "events", ev.id), upd);
+            ev.folderId = main.id; if (target) ev.yearId = target.id;
+          }
+          moved += fdocs.length;
+        }
+        if (target) await deleteDoc(doc(db, "years", y.id));
+      }
+      const left = await getDocs(query(collection(db, "files"), where("folderId", "==", other.id)));
+      await chunkedUpdate(left.docs.map(d => d.ref), { folderId: main.id });
+      await deleteDoc(doc(db, "folders", other.id));
+    }
+    toast(`폴더를 하나로 합쳤습니다${moved ? ` (파일 ${moved}개 이동)` : ""}.`, 3500);
+  } catch (e) { console.error("merge", e); toast("폴더 합치기 실패: " + (e.code || e.message), 4000); }
+  finally { merging = false; }
+}
+
 /* ===== 탐색: 폴더 › 연도 › 행사 ===== */
 const LS = { get(k) { try { return JSON.parse(localStorage.getItem("ca_" + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem("ca_" + k, JSON.stringify(v)); } catch {} } };
 const canEditNode = n => amAdmin() || (n && n.createdBy === S.user?.uid);
@@ -504,7 +547,8 @@ const evOrder = e => (typeof e.order === "number" ? e.order : tsMs(e.createdAt))
 const eventsOf = yid => S.events.filter(e => e.yearId === yid).sort((a, b) => evOrder(a) - evOrder(b));
 const curEventObj = () => { const e = S.events.find(x => x.id === S.curEvent); return e && e.folderId === S.cur ? e : null; };
 const isWide = () => matchMedia("(min-width:760px)").matches;
-const pathOf = evId => { const e = S.events.find(x => x.id === evId); if (!e) return "(삭제된 행사)"; const y = S.years.find(x => x.id === e.yearId); const f = S.folders.find(x => x.id === e.folderId); return `${f ? f.name : ""} › ${y ? y.year : ""} › ${e.title}`; };
+const mainFolderId = () => S.folders[0]?.id || null;
+const pathOf = evId => { const e = S.events.find(x => x.id === evId); if (!e) return "(삭제된 행사)"; const y = S.years.find(x => x.id === e.yearId); return `${y ? y.year : ""} › ${e.title}`; };
 const extCls = n => { const e = extOf(n).toLowerCase(); return e === "pdf" ? "pdf" : /^hw/.test(e) ? "hwp" : /^doc/.test(e) ? "doc" : /^(xls|csv)/.test(e) ? "xls" : /^ppt/.test(e) ? "ppt" : ""; };
 window.addEventListener("resize", () => { if (S.view === "files") drawSide(); });
 
@@ -518,7 +562,6 @@ function renderView() {
   if (S.view === "admin" && amAdmin()) return renderAdmin();
   unsub("users");
   S.view = "files"; S.renderedKey = null;
-  document.getElementById("chips")?.classList.remove("hide");
   main.innerHTML = `<div class="browser"><aside id="side" class="side"></aside><div class="side-dim" id="sideDim"></div><section class="content" id="content"></section></div>`;
   document.getElementById("sideDim").onclick = () => { S.sideOpen = false; drawSide(); };
   document.getElementById("side").onclick = onSideClick;
@@ -526,6 +569,7 @@ function renderView() {
   drawChips(); drawSide(); drawContent();
 }
 function drawChips() {
+  return; // 폴더 탭 사용 안 함 (v3.2)
   const c = document.getElementById("chips"); if (!c) return;
   c.innerHTML = `<button class="chip ${S.cur === "ALL" ? "on" : ""}" data-id="ALL">전체</button>` + S.folders.map(f => `<button class="chip ${f.id === S.cur ? "on" : ""}" data-id="${f.id}">${esc(f.name)}</button>`).join("") || `<span class="muted small">폴더가 없습니다</span>`;
   c.onclick = e => { const b = e.target.closest(".chip"); if (!b || b.dataset.id === S.cur) return; selectFolder(b.dataset.id); drawChips(); drawSide(); drawContent(); };
@@ -547,10 +591,9 @@ function drawSide() {
   const ev = curEventObj(); if (ev) S.collapsed.delete(ev.yearId);
   const all = S.cur === "ALL";
   side.innerHTML = `<div class="side-head"><b>연도 · 행사</b>${mob ? `<button class="mini" data-a="closeSide">✕</button>` : ""}</div>
-    <div class="ev ${!S.curEvent ? "on" : ""}" data-a="showAll"><span class="ev-t">${all ? "전체 파일" : "이 폴더 전체"}</span></div>
-    ${all ? S.folders.map(f => `<div class="fold-t" data-f="${f.id}">${esc(f.name)}</div>${treeHTML(f.id)}`).join("")
-          : treeHTML(S.cur) + (S.editMode ? `<button class="add-yr" data-a="addYear">＋ 연도 추가</button>` : "")}
-    ${all ? "" : `<div class="side-foot"><button class="btn sm ${S.editMode ? "primary" : ""}" data-a="toggleEdit">${S.editMode ? "완료" : "편집"}</button></div>`}`;
+    <div class="ev ${!S.curEvent ? "on" : ""}" data-a="showAll"><span class="ev-t">전체 파일</span></div>
+    ${treeHTML(mainFolderId())}${S.editMode ? `<button class="add-yr" data-a="addYear">＋ 연도 추가</button>` : ""}
+    <div class="side-foot"><button class="btn sm ${S.editMode ? "primary" : ""}" data-a="toggleEdit">${S.editMode ? "완료" : "편집"}</button></div>`;
 }
 async function onSideClick(e) {
   const a = e.target.closest("[data-a]");
@@ -563,7 +606,7 @@ async function onSideClick(e) {
     if (act === "yearMenu") yearMenu(S.years.find(y => y.id === yid));
     if (act === "evMenu") eventMenu(S.events.find(x => x.id === a.dataset.e));
     if (act === "evUp" || act === "evDown") moveEventOrder(a.dataset.e, act === "evUp" ? -1 : 1);
-    if (act === "showAll") { S.curEvent = null; S.sel.clear(); S.selMode = false; S.search = ""; if (!isWide()) S.sideOpen = false; drawSide(); drawContent(); }
+    if (act === "showAll") { S.cur = "ALL"; S.curEvent = null; S.sel.clear(); S.selMode = false; S.search = ""; if (!isWide()) S.sideOpen = false; drawSide(); drawContent(); }
     return;
   }
   const fo = e.target.closest("[data-f]");
@@ -587,8 +630,9 @@ async function addYear() {
   if (!v) return;
   if (!yearOk(v)) return toast("4자리 연도를 입력하세요.");
   const n = parseInt(v, 10);
-  if (yearsOf(S.cur).some(y => y.year === n)) return toast("이미 있는 연도입니다.");
-  try { const r = doc(collection(db, "years")); S.collapsed.delete(r.id); await setDoc(r, { folderId: S.cur, year: n, createdBy: S.user.uid, createdAt: serverTimestamp() }); }
+  const fid = mainFolderId(); if (!fid) return toast("폴더 정보를 불러오는 중입니다.");
+  if (yearsOf(fid).some(y => y.year === n)) return toast("이미 있는 연도입니다.");
+  try { const r = doc(collection(db, "years")); S.collapsed.delete(r.id); await setDoc(r, { folderId: fid, year: n, createdBy: S.user.uid, createdAt: serverTimestamp() }); }
   catch (er) { toast("실패: " + er.code); }
 }
 async function moveEventOrder(id, dir) {
@@ -604,7 +648,7 @@ async function moveEventOrder(id, dir) {
 async function addEvent(yid) {
   const t = await promptBox("행사 추가", "", "예: 정기총회, 송년회");
   if (!t) return;
-  try { const r = doc(collection(db, "events")); S.collapsed.delete(yid); const p = setDoc(r, { folderId: S.cur, yearId: yid, title: t, order: Date.now(), createdBy: S.user.uid, createdAt: serverTimestamp() }); openEvent(r.id); await p; }
+  try { const r = doc(collection(db, "events")); S.collapsed.delete(yid); const p = setDoc(r, { folderId: S.years.find(y => y.id === yid)?.folderId || mainFolderId(), yearId: yid, title: t, order: Date.now(), createdBy: S.user.uid, createdAt: serverTimestamp() }); openEvent(r.id); await p; }
   catch (er) { toast("실패: " + er.code); }
 }
 async function chunkedUpdate(refs, data) { for (let i = 0; i < refs.length; i += 400) { const b = writeBatch(db); refs.slice(i, i + 400).forEach(r => b.update(r, data)); await b.commit(); } }
@@ -635,7 +679,7 @@ function goEvent(ev) { S.cur = ev.folderId; LS.set("folder", ev.folderId); S.cur
 
 async function yearMenu(y) {
   if (!y) return;
-  const k = await menuModal(`${y.year}년`, [["ren", "연도 수정"], ["mv", "다른 폴더로 이동"], ["del", "연도 삭제", 1]]);
+  const k = await menuModal(`${y.year}년`, [["ren", "연도 수정"], ["del", "연도 삭제", 1]]);
   if (!k) return;
   try {
     if (k === "ren") {
@@ -678,7 +722,7 @@ async function eventMenu(ev) {
     if (k === "ren") { const t = await promptBox("행사 이름 변경", ev.title); if (t && t !== ev.title) await updateDoc(doc(db, "events", ev.id), { title: t }); }
     if (k === "mv") {
       const opts = [];
-      S.folders.forEach(f => yearsOf(f.id).forEach(y => { if (y.id !== ev.yearId) opts.push({ value: y.id, label: `${f.name} › ${y.year}` }); }));
+      yearsOf(mainFolderId()).forEach(y => { if (y.id !== ev.yearId) opts.push({ value: y.id, label: `${y.year}년` }); });
       const tyId = await pickOne(`'${ev.title}'을(를) 옮길 연도`, opts, "이동");
       if (!tyId) return;
       const ty = S.years.find(x => x.id === tyId);
@@ -707,6 +751,7 @@ function contentKey() { const ev = curEventObj(); if (!ev) return "scope:" + S.c
 function refreshContent() { if (contentKey() !== S.renderedKey) drawContent(); else drawList(); }
 function drawContent() {
   const c = document.getElementById("content"); if (!c) return;
+  if (!curEventObj() && S.cur && S.cur !== "ALL") S.cur = "ALL";
   const ev = curEventObj();
   S.renderedKey = contentKey();
   if (!S.cur) { unsub("files"); c.innerHTML = S.foldersLoaded ? `<div class="empty">폴더가 없습니다.</div>` : `<div class="empty"><div class="spin"></div></div>`; return; }
@@ -1044,7 +1089,7 @@ function renderAdmin() {
   const main = document.getElementById("main");
   unsub("files");
   document.getElementById("chips")?.classList.add("hide");
-  const tabs = [["members", "회원"], ["folders", "폴더"], ["trash", "휴지통"], ["usage", "용량"]];
+  const tabs = [["members", "회원"], ["trash", "휴지통"], ["usage", "용량"]];
   main.innerHTML = `<div class="row between"><button class="btn sm" id="backB">← 파일함</button><b>관리</b></div>
     <div class="tabs">${tabs.map(([k, l]) => `<button class="tab ${S.adminTab === k ? "on" : ""}" data-t="${k}">${l}</button>`).join("")}</div>
     <div id="adminBody"></div>`;
