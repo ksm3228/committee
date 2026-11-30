@@ -229,8 +229,15 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v5.6";
+const VERSION = "v5.7";
 const SITE_TITLE = "가정상담위 자료실";
+// 가입 신청 알림 (Google Apps Script 웹 앱 주소 — 비어 있으면 알림 안 보냄)
+const NOTIFY_URL = "";
+const NOTIFY_KEY = "gajeong-committee-2026";
+function notifySignup(name, email) {
+  if (!NOTIFY_URL) return;
+  try { fetch(NOTIFY_URL, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ key: NOTIFY_KEY, type: "signup", name, email, site: location.href.split("#")[0] }) }).catch(() => {}); } catch {}
+}
 const getTitle = () => { if (S.title) return S.title; try { return localStorage.getItem("ca_title") || SITE_TITLE; } catch { return SITE_TITLE; } };
 function applyTitle() {
   const t = getTitle(); document.title = t;
@@ -378,6 +385,7 @@ async function ensureUserDoc(u) {
     await setDoc(doc(db, "stats", "usage"), { bytes: 0, count: 0 });
   } else {
     await setDoc(r, { ...base, role: "pending" });
+    notifySignup(name, u.email || "");
   }
 }
 
