@@ -108,6 +108,9 @@ main{max-width:1100px;margin:0 auto;padding:12px 12px 100px}
 .tab.on{color:var(--text);border-color:var(--text);font-weight:700}
 .list{display:flex;flex-direction:column;gap:8px}
 .item .row{flex-wrap:wrap;justify-content:flex-end}
+.item .info+.row:not(:empty){flex:1 1 100%}
+#adminBody .item .info{flex:1 1 100%}
+.role{white-space:nowrap;display:inline-block;margin-top:2px}
 .item{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .item .info{min-width:0;flex:1}
 .item .nm{font-weight:600;word-break:break-all}
@@ -187,7 +190,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v4.4";
+const VERSION = "v4.5";
 const SITE_TITLE = "가정상담위 자료실";
 const getTitle = () => { if (S.title) return S.title; try { return localStorage.getItem("ca_title") || SITE_TITLE; } catch { return SITE_TITLE; } };
 function applyTitle() {
