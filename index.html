@@ -191,7 +191,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v4.6";
+const VERSION = "v4.7";
 const SITE_TITLE = "가정상담위 자료실";
 const getTitle = () => { if (S.title) return S.title; try { return localStorage.getItem("ca_title") || SITE_TITLE; } catch { return SITE_TITLE; } };
 function applyTitle() {
@@ -1232,9 +1232,10 @@ function adminMembers(body) {
       const me = u.id === S.user.uid; let act = "";
       if (!me && amSub()) {
         if (u.role === "pending") act = `<button class="btn sm ok" data-a="approve">승인</button><button class="btn sm" data-a="block">거절</button>`;
+        else if (u.role === "member") act = `<button class="btn sm" data-a="mksub">메니저 추가</button>`;
       } else if (!me) {
         if (u.role === "pending") act = `<button class="btn sm ok" data-a="approve">승인</button><button class="btn sm" data-a="block">거절</button>`;
-        else if (u.role === "member") act = `<button class="btn sm" data-a="mksub">부관리자 지정</button><button class="btn sm ${u.editor ? "" : "primary"}" data-a="${u.editor ? "unedit" : "edit"}">${u.editor ? "편집 권한 해제" : "편집 권한 주기"}</button><button class="btn sm ${u.deleter ? "" : "primary"}" data-a="${u.deleter ? "undel" : "deler"}">${u.deleter ? "삭제 권한 해제" : "삭제 권한 주기"}</button><button class="btn sm" data-a="block">차단</button><button class="btn sm" data-a="del">삭제</button>`;
+        else if (u.role === "member") act = `<button class="btn sm" data-a="mksub">메니저 추가</button><button class="btn sm ${u.editor ? "" : "primary"}" data-a="${u.editor ? "unedit" : "edit"}">${u.editor ? "편집 권한 해제" : "편집 권한 주기"}</button><button class="btn sm ${u.deleter ? "" : "primary"}" data-a="${u.deleter ? "undel" : "deler"}">${u.deleter ? "삭제 권한 해제" : "삭제 권한 주기"}</button><button class="btn sm" data-a="block">차단</button><button class="btn sm" data-a="del">삭제</button>`;
         else if (u.role === "admin") act = `<button class="btn sm" data-a="demote">관리자 해제</button>`;
         else if (u.role === "subadmin") act = `<button class="btn sm" data-a="unsub">부관리자 해제</button>`;
         else if (u.role === "blocked") act = `<button class="btn sm" data-a="approve">차단 해제</button><button class="btn sm" data-a="del">삭제</button>`;
@@ -1242,7 +1243,7 @@ function adminMembers(body) {
       return `<div class="item" data-id="${u.id}"><div class="info"><span class="nm">${esc(u.name)}${me ? " (나)" : ""}</span><span class="role ${u.role}">${label[u.role] || u.role}</span>${u.role === "member" && u.editor ? `<span class="role editor">편집자</span>` : ""}${u.role === "member" && u.deleter ? `<span class="role deleter">삭제권한</span>` : ""}<div class="muted small">${esc(u.email)}</div></div><div class="row">${act}</div></div>`;
     };
     const pend = us.filter(u => u.role === "pending"), rest = us.filter(u => u.role !== "pending");
-    body.innerHTML = `${amAdmin() ? `<button class="btn primary" id="trB" style="width:100%">관리자 양도</button>` : `<div class="muted small">부관리자는 가입 승인·거절만 할 수 있습니다.</div>`}
+    body.innerHTML = `${amAdmin() ? `<button class="btn primary" id="trB" style="width:100%">관리자 양도</button>` : `<div class="muted small">부관리자는 가입 승인·거절과 메니저 추가만 할 수 있습니다.</div>`}
       ${pend.length ? `<div class="section-t">승인 대기 (${pend.length})</div><div class="list">${pend.map(row).join("")}</div>` : ""}
       <div class="section-t">전체 회원 (${rest.filter(u => u.role !== "blocked").length}명)</div><div class="list">${rest.map(row).join("")}</div>`;
     const trB = body.querySelector("#trB"); if (trB) trB.onclick = openTransfer;
@@ -1252,7 +1253,7 @@ function adminMembers(body) {
     const u = allUsers.find(x => x.id === b.closest(".item").dataset.id); if (!u) return;
     const a = b.dataset.a, r = doc(db, "users", u.id);
     try {
-      if (a === "mksub" && await confirmBox(`${esc(u.name)}님을 부관리자로 지정할까요?<br><span class="muted small">가입 승인, 휴지통 관리, 용량 확인, 왼쪽 목록 편집, 파일 수정·삭제를 할 수 있게 됩니다.</span>`)) await updateDoc(r, { role: "subadmin" });
+      if (a === "mksub" && await confirmBox(`${esc(u.name)}님을 메니저(부관리자)로 추가할까요?<br><span class="muted small">가입 승인, 휴지통 관리, 용량 확인, 왼쪽 목록 편집, 파일 수정·삭제를 할 수 있게 됩니다.</span>`)) await updateDoc(r, { role: "subadmin" });
       if (a === "unsub" && await confirmBox(`${esc(u.name)}님의 부관리자 권한을 해제할까요?`)) await updateDoc(r, { role: "member" });
       if (a === "approve") { await updateDoc(r, { role: "member" }); toast(`${u.name}님을 승인했습니다.`); }
       if (a === "edit") { await updateDoc(r, { editor: true }); toast(`${u.name}님에게 편집 권한을 주었습니다.`); }
