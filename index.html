@@ -191,7 +191,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v4.9";
+const VERSION = "v5.0";
 const SITE_TITLE = "가정상담위 자료실";
 const getTitle = () => { if (S.title) return S.title; try { return localStorage.getItem("ca_title") || SITE_TITLE; } catch { return SITE_TITLE; } };
 function applyTitle() {
@@ -1171,7 +1171,7 @@ async function uploadFiles(files) {
     while (next < files.length) {
       const i = next++;
       try { await uploadOne(files[i], folderId, eventId, v => { prog[i] = v * 0.95; draw(); }, batch, i); }
-      catch (e) { console.error(e); fails.push(files[i].name); }
+      catch (e) { console.error(e); const c = e.code || e.message || ""; fails.push(`${files[i].name} — ${/unauthorized|permission/i.test(c) ? "권한 없음(규칙 게시 필요)" : /quota|retry-limit|network/i.test(c) ? "네트워크 오류" : c}`); }
       prog[i] = 1; done++; draw();
     }
   };
