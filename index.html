@@ -54,6 +54,8 @@ header .chips{padding:0 0 8px}
 .hist-foot{display:flex;justify-content:flex-end;margin-top:10px}
 @media(max-width:520px){.hist-row{flex-direction:column;gap:0}.hist-d{flex:none}}
 header .title{font-weight:700;font-size:17px}
+.usage-b{margin-left:6px;font-size:11px;font-weight:600;color:var(--pri);background:#eef3ff;border:0;border-radius:10px;padding:2px 8px;vertical-align:middle}
+.usage-b.warn{color:var(--danger);background:#fdeceb}
 .hver{font-size:11px;font-weight:400;color:var(--muted);margin-left:6px}
 .hdr-r{display:flex;gap:6px;align-items:center}
 .icon-btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:6px 10px;font-size:13px;position:relative}
@@ -184,7 +186,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v4.1";
+const VERSION = "v4.2";
 const SITE_TITLE = "가정상담위 자료실";
 const getTitle = () => { if (S.title) return S.title; try { return localStorage.getItem("ca_title") || SITE_TITLE; } catch { return SITE_TITLE; } };
 function applyTitle() {
@@ -355,7 +357,7 @@ onAuthStateChanged(auth, async u => {
     if (!S.mainReady || prev !== role) renderMain(); else { updateHeader(); if (!amEditor()) S.editMode = false; if (S.view === "files") { drawSide(); drawContent(); } }
   }, () => renderWaiting());
 });
-function unsubMainListeners() { ["folders","years","events","files","pending","users","site","settings"].forEach(unsub); }
+function unsubMainListeners() { ["folders","years","events","files","pending","users","site","settings","usage"].forEach(unsub); }
 
 function renderWaiting() {
   const r = S.me?.role;
@@ -376,7 +378,7 @@ function renderMain() {
   S.sideOpen = true; // 로그인 직후 왼쪽 연도·행사 탭 열린 상태로 시작
   unsubMainListeners();
   app.innerHTML = `
-  <header id="hdr"><div class="hrow"><div class="title"><span id="siteTitle">${esc(getTitle())}</span>${amAdmin() ? `<button class="mini" id="titleEdit" title="제목 수정">✎</button>` : ""}${amAdmin() ? `<span class="hver">${VERSION}</span>` : ""}</div><div class="hdr-r">
+  <header id="hdr"><div class="hrow"><div class="title"><span id="siteTitle">${esc(getTitle())}</span>${amAdmin() ? `<button class="mini" id="titleEdit" title="제목 수정">✎</button>` : ""}${amAdmin() ? `<span class="hver">${VERSION}</span><button class="usage-b" id="usageB" title="저장 용량">…</button>` : ""}</div><div class="hdr-r">
     ${amAdmin() ? `<button class="icon-btn" id="adminBtn">관리<span id="pBadge" class="badge hide"></span></button>` : ""}
     <button class="icon-btn" id="meBtn"></button></div></div>${historyHTML()}<div id="chips" class="hide"></div></header>
   <main id="main"></main>
@@ -391,6 +393,15 @@ function renderMain() {
     try { await setDoc(doc(db, "site", "settings"), { title: t, updatedAt: serverTimestamp(), updatedBy: S.me.name }, { merge: true }); toast("제목을 바꿨습니다."); }
     catch (e) { toast(e.code === "permission-denied" ? "저장 권한이 없습니다. Firestore 규칙을 다시 게시해 주세요." : "실패: " + e.code, 4000); }
   };
+  if (amAdmin()) {
+    const ub = document.getElementById("usageB");
+    ub.onclick = () => { S.view = "admin"; S.adminTab = "usage"; renderView(); };
+    S.unsubs.usage = onSnapshot(doc(db, "stats", "usage"), s => {
+      const b = s.exists() ? (s.data().bytes || 0) : 0, pct = b / FREE_BYTES * 100;
+      ub.textContent = `${(b / 1024 ** 3).toFixed(2)}GB / ${FREE_BYTES / 1024 ** 3}GB · ${pct < 1 && b > 0 ? "<1" : Math.round(pct)}%`;
+      ub.classList.toggle("warn", pct >= 80);
+    }, () => { ub.textContent = "용량 확인 불가"; });
+  }
   S.unsubs.settings = onSnapshot(doc(db, "site", "settings"), s => { const t = s.exists() ? s.data().title : null; S.title = t || SITE_TITLE; applyTitle(); }, () => {});
   S.unsubs.site = onSnapshot(doc(db, "site", "history"), s => { S.history = s.exists() ? s.data().sections : null; drawHistory(); }, () => {});
   const hdr = document.getElementById("hdr");
