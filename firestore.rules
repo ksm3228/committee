@@ -6,12 +6,14 @@ service cloud.firestore {
     function cfgPath() { return /databases/$(database)/documents/config/app; }
     function hasDoc() { return signedIn() && exists(userPath(request.auth.uid)); }
     function myRole() { return get(userPath(request.auth.uid)).data.role; }
-    function approved() { return hasDoc() && myRole() in ['member', 'admin']; }
+    function approved() { return hasDoc() && myRole() in ['member', 'subadmin', 'admin']; }
     function isAdmin() { return hasDoc() && myRole() == 'admin'; }
+    // 부관리자: 승인·휴지통·용량·편집 (양도·권한 지정 불가)
+    function isManager() { return hasDoc() && myRole() in ['admin', 'subadmin']; }
     // 왼쪽 연도·행사 편집: 관리자 + 관리자가 지정한 편집자
     // 다른 사람 파일 삭제(휴지통 이동): 관리자 + 관리자가 지정한 회원
-    function isDeleter() { return isAdmin() || (approved() && get(userPath(request.auth.uid)).data.get('deleter', false) == true); }
-    function isEditor() { return isAdmin() || (approved() && get(userPath(request.auth.uid)).data.get('editor', false) == true); }
+    function isDeleter() { return isManager() || (approved() && get(userPath(request.auth.uid)).data.get('deleter', false) == true); }
+    function isEditor() { return isManager() || (approved() && get(userPath(request.auth.uid)).data.get('editor', false) == true); }
 
     // 최초 가입자 = 관리자 지정용
     match /config/app {
@@ -33,6 +35,10 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']))
         // 관리자가 다른 회원 권한 변경 (승인·차단·관리자 지정/해제)
         || (isAdmin() && request.auth.uid != uid)
+        // 부관리자: 승인 대기 회원의 승인·거절만
+        || (isManager() && request.auth.uid != uid && resource.data.role == 'pending'
+          && request.resource.data.role in ['member', 'blocked']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role']))
         // 관리자가 양도하며 본인을 일반 회원으로 전환 (받는 사람이 관리자가 되는 경우만)
         || (isAdmin() && request.auth.uid == uid
           && request.resource.data.role == 'member'
@@ -62,12 +68,12 @@ service cloud.firestore {
       allow create: if approved()
         && request.resource.data.uploaderUid == request.auth.uid
         && request.resource.data.deleted == false;
-      allow update: if isAdmin() || (approved()
+      allow update: if isManager() || (approved()
         && resource.data.uploaderUid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'folderId', 'eventId', 'month', 'deleted', 'deletedAt', 'deletedBy']))
         || (isDeleter() && request.resource.data.deleted == true
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted', 'deletedAt', 'deletedBy']));
-      allow delete: if isAdmin();
+      allow delete: if isManager();
     }
 
     // 이전 사역 등 사이트 공통 내용: 회원 읽기, 관리자만 수정

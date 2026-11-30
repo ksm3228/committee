@@ -4,14 +4,14 @@ service firebase.storage {
     function role() {
       return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role;
     }
-    function approved() { return request.auth != null && role() in ['member', 'admin']; }
+    function approved() { return request.auth != null && role() in ['member', 'subadmin', 'admin']; }
 
     match /files/{uid}/{fileId}/{name} {
       allow read: if approved();
       allow create: if approved() && request.auth.uid == uid
         && request.resource.size < 100 * 1024 * 1024;
       allow update: if false;
-      allow delete: if approved() && (request.auth.uid == uid || role() == 'admin');
+      allow delete: if approved() && (request.auth.uid == uid || role() in ['admin', 'subadmin']);
     }
   }
 }

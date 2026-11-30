@@ -115,6 +115,7 @@ main{max-width:1100px;margin:0 auto;padding:12px 12px 100px}
 .item .info{min-width:0;flex:1}
 .item .nm{font-weight:600;word-break:break-all}
 .role{font-size:12px;padding:2px 8px;border-radius:10px;margin-left:6px;font-weight:600}
+.role.subadmin{background:#e6f6f8;color:#0e7c86}
 .role.deleter{background:#fdeceb;color:var(--danger)}
 .role.editor{background:#f3ecff;color:#7a3fd1}
 .role.admin{background:#e8f0ff;color:var(--pri)}.role.member{background:#eef7f1;color:var(--ok)}.role.pending{background:#fff4e0;color:var(--warn)}.role.blocked{background:#fdeceb;color:var(--danger)}
@@ -190,7 +191,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v4.5";
+const VERSION = "v4.6";
 const SITE_TITLE = "가정상담위 자료실";
 const getTitle = () => { if (S.title) return S.title; try { return localStorage.getItem("ca_title") || SITE_TITLE; } catch { return SITE_TITLE; } };
 function applyTitle() {
@@ -229,8 +230,10 @@ const st = getStorage(fb);
 const S = { user:null, me:null, folders:[], years:[], events:[], cur:null, curEvent:null, collapsed:new Set(), sideOpen:false, renderedKey:null, editMode:false, files:[], sel:new Set(), selMode:false, search:"", view:"files", adminTab:"members", unsubs:{}, pendingName:null, mainReady:false, pendingCount:0 };
 const isKakao = /KAKAOTALK/i.test(navigator.userAgent);
 const amAdmin = () => S.me?.role === "admin";
-const canEdit = f => amAdmin() || f.uploaderUid === S.user?.uid;
-const amDeleter = () => amAdmin() || (S.me?.role === "member" && S.me?.deleter === true);
+const amSub = () => S.me?.role === "subadmin";
+const amManager = () => amAdmin() || amSub();
+const canEdit = f => amManager() || f.uploaderUid === S.user?.uid;
+const amDeleter = () => amManager() || (S.me?.role === "member" && S.me?.deleter === true);
 const canDelete = f => canEdit(f) || amDeleter();
 
 /* ===== 유틸 ===== */
@@ -382,8 +385,8 @@ function renderMain() {
   S.sideOpen = true; // 로그인 직후 왼쪽 연도·행사 탭 열린 상태로 시작
   unsubMainListeners();
   app.innerHTML = `
-  <header id="hdr"><div class="hrow"><div class="title"><span id="siteTitle">${esc(getTitle())}</span>${amAdmin() ? `<button class="mini" id="titleEdit" title="제목 수정">✎</button>` : ""}${amAdmin() ? `<span class="hver">${VERSION}</span><button class="usage-b" id="usageB" title="저장 용량">…</button>` : ""}</div><div class="hdr-r">
-    ${amAdmin() ? `<button class="icon-btn" id="adminBtn">관리<span id="pBadge" class="badge hide"></span></button>` : ""}
+  <header id="hdr"><div class="hrow"><div class="title"><span id="siteTitle">${esc(getTitle())}</span>${amAdmin() ? `<button class="mini" id="titleEdit" title="제목 수정">✎</button>` : ""}${amAdmin() ? `<span class="hver">${VERSION}</span>` : ""}${amManager() ? `<button class="usage-b" id="usageB" title="저장 용량">…</button>` : ""}</div><div class="hdr-r">
+    ${amManager() ? `<button class="icon-btn" id="adminBtn">관리<span id="pBadge" class="badge hide"></span></button>` : ""}
     <button class="icon-btn" id="meBtn"></button></div></div>${historyHTML()}<div id="chips" class="hide"></div></header>
   <main id="main"></main>
   <input type="file" id="fileInput" multiple hidden>
@@ -397,7 +400,7 @@ function renderMain() {
     try { await setDoc(doc(db, "site", "settings"), { title: t, updatedAt: serverTimestamp(), updatedBy: S.me.name }, { merge: true }); toast("제목을 바꿨습니다."); }
     catch (e) { toast(e.code === "permission-denied" ? "저장 권한이 없습니다. Firestore 규칙을 다시 게시해 주세요." : "실패: " + e.code, 4000); }
   };
-  if (amAdmin()) {
+  if (amManager()) {
     const ub = document.getElementById("usageB");
     ub.onclick = () => { S.view = "admin"; S.adminTab = "usage"; renderView(); };
     S.unsubs.usage = onSnapshot(doc(db, "stats", "usage"), s => {
@@ -412,7 +415,7 @@ function renderMain() {
   const setHH = () => document.documentElement.style.setProperty("--hh", hdr.offsetHeight + "px");
   setHH(); if (window.ResizeObserver) new ResizeObserver(setHH).observe(hdr);
   document.getElementById("meBtn").onclick = openMe;
-  if (amAdmin()) {
+  if (amManager()) {
     document.getElementById("adminBtn").onclick = () => { S.view = S.view === "admin" ? "files" : "admin"; renderView(); };
     S.unsubs.pending = onSnapshot(query(collection(db, "users"), where("role", "==", "pending")), s => {
       S.pendingCount = s.size;
@@ -587,7 +590,7 @@ async function mergeFolders() {
 
 /* ===== 탐색: 폴더 › 연도 › 행사 ===== */
 const LS = { get(k) { try { return JSON.parse(localStorage.getItem("ca_" + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem("ca_" + k, JSON.stringify(v)); } catch {} } };
-const amEditor = () => amAdmin() || (S.me?.role === "member" && S.me?.editor === true);
+const amEditor = () => amManager() || (S.me?.role === "member" && S.me?.editor === true);
 const canEditNode = n => amEditor();
 const yearsOf = fid => S.years.filter(y => y.folderId === fid).sort((a, b) => b.year - a.year);
 const evOrder = e => (typeof e.order === "number" ? e.order : tsMs(e.createdAt));
@@ -606,7 +609,7 @@ function selectFolder(fid) {
 }
 function renderView() {
   const main = document.getElementById("main"); if (!main) return;
-  if (S.view === "admin" && amAdmin()) return renderAdmin();
+  if (S.view === "admin" && amManager()) return renderAdmin();
   unsub("users");
   S.view = "files"; S.renderedKey = null;
   main.innerHTML = `<div class="browser"><aside id="side" class="side"></aside><div class="side-dim" id="sideDim"></div><section class="content" id="content"></section></div>`;
@@ -1190,7 +1193,7 @@ function setupDrop() {
 
 /* ===== 내 정보 ===== */
 function openMe() {
-  const m = modal(`<h3>내 정보</h3><p>${esc(S.me.name)} <span class="role ${S.me.role}">${S.me.role === "admin" ? "관리자" : "회원"}</span><br><span class="muted small">${esc(S.user.email)}</span></p>
+  const m = modal(`<h3>내 정보</h3><p>${esc(S.me.name)} <span class="role ${S.me.role}">${{ admin: "관리자", subadmin: "부관리자" }[S.me.role] || "회원"}${S.me.role === "member" && S.me.editor ? " · 편집자" : ""}${S.me.role === "member" && S.me.deleter ? " · 삭제권한" : ""}</span><br><span class="muted small">${esc(S.user.email)}</span></p>
     <button class="btn" id="nmB">이름 변경</button><button class="btn danger" id="loB">로그아웃</button><button class="btn" data-close>닫기</button>${amAdmin() ? `<div class="ver">${VERSION}</div>` : ""}`);
   m.querySelector("#nmB").onclick = async () => { m.remove(); const n = await promptBox("이름 변경", S.me.name); if (n) { await updateDoc(doc(db, "users", S.user.uid), { name: n }); toast("변경했습니다."); } };
   m.querySelector("#loB").onclick = () => { m.remove(); signOut(auth); };
@@ -1222,30 +1225,35 @@ function renderAdminBody() {
 let allUsers = [];
 function adminMembers(body) {
   const draw = () => {
-    const ord = { pending: 0, admin: 1, member: 2, blocked: 3 };
+    const ord = { pending: 0, admin: 1, subadmin: 2, member: 3, blocked: 4 };
     const us = [...allUsers].sort((a, b) => (ord[a.role] - ord[b.role]) || String(a.name).localeCompare(b.name, "ko"));
-    const label = { pending: "승인 대기", admin: "관리자", member: "회원", blocked: "차단" };
+    const label = { pending: "승인 대기", admin: "관리자", subadmin: "부관리자", member: "회원", blocked: "차단" };
     const row = u => {
       const me = u.id === S.user.uid; let act = "";
-      if (!me) {
+      if (!me && amSub()) {
         if (u.role === "pending") act = `<button class="btn sm ok" data-a="approve">승인</button><button class="btn sm" data-a="block">거절</button>`;
-        else if (u.role === "member") act = `<button class="btn sm ${u.editor ? "" : "primary"}" data-a="${u.editor ? "unedit" : "edit"}">${u.editor ? "편집 권한 해제" : "편집 권한 주기"}</button><button class="btn sm ${u.deleter ? "" : "primary"}" data-a="${u.deleter ? "undel" : "deler"}">${u.deleter ? "삭제 권한 해제" : "삭제 권한 주기"}</button><button class="btn sm" data-a="block">차단</button><button class="btn sm" data-a="del">삭제</button>`;
+      } else if (!me) {
+        if (u.role === "pending") act = `<button class="btn sm ok" data-a="approve">승인</button><button class="btn sm" data-a="block">거절</button>`;
+        else if (u.role === "member") act = `<button class="btn sm" data-a="mksub">부관리자 지정</button><button class="btn sm ${u.editor ? "" : "primary"}" data-a="${u.editor ? "unedit" : "edit"}">${u.editor ? "편집 권한 해제" : "편집 권한 주기"}</button><button class="btn sm ${u.deleter ? "" : "primary"}" data-a="${u.deleter ? "undel" : "deler"}">${u.deleter ? "삭제 권한 해제" : "삭제 권한 주기"}</button><button class="btn sm" data-a="block">차단</button><button class="btn sm" data-a="del">삭제</button>`;
         else if (u.role === "admin") act = `<button class="btn sm" data-a="demote">관리자 해제</button>`;
+        else if (u.role === "subadmin") act = `<button class="btn sm" data-a="unsub">부관리자 해제</button>`;
         else if (u.role === "blocked") act = `<button class="btn sm" data-a="approve">차단 해제</button><button class="btn sm" data-a="del">삭제</button>`;
       }
       return `<div class="item" data-id="${u.id}"><div class="info"><span class="nm">${esc(u.name)}${me ? " (나)" : ""}</span><span class="role ${u.role}">${label[u.role] || u.role}</span>${u.role === "member" && u.editor ? `<span class="role editor">편집자</span>` : ""}${u.role === "member" && u.deleter ? `<span class="role deleter">삭제권한</span>` : ""}<div class="muted small">${esc(u.email)}</div></div><div class="row">${act}</div></div>`;
     };
     const pend = us.filter(u => u.role === "pending"), rest = us.filter(u => u.role !== "pending");
-    body.innerHTML = `<button class="btn primary" id="trB" style="width:100%">관리자 양도</button>
+    body.innerHTML = `${amAdmin() ? `<button class="btn primary" id="trB" style="width:100%">관리자 양도</button>` : `<div class="muted small">부관리자는 가입 승인·거절만 할 수 있습니다.</div>`}
       ${pend.length ? `<div class="section-t">승인 대기 (${pend.length})</div><div class="list">${pend.map(row).join("")}</div>` : ""}
       <div class="section-t">전체 회원 (${rest.filter(u => u.role !== "blocked").length}명)</div><div class="list">${rest.map(row).join("")}</div>`;
-    body.querySelector("#trB").onclick = openTransfer;
+    const trB = body.querySelector("#trB"); if (trB) trB.onclick = openTransfer;
   };
   body.onclick = async e => {
     const b = e.target.closest("[data-a]"); if (!b) return;
     const u = allUsers.find(x => x.id === b.closest(".item").dataset.id); if (!u) return;
     const a = b.dataset.a, r = doc(db, "users", u.id);
     try {
+      if (a === "mksub" && await confirmBox(`${esc(u.name)}님을 부관리자로 지정할까요?<br><span class="muted small">가입 승인, 휴지통 관리, 용량 확인, 왼쪽 목록 편집, 파일 수정·삭제를 할 수 있게 됩니다.</span>`)) await updateDoc(r, { role: "subadmin" });
+      if (a === "unsub" && await confirmBox(`${esc(u.name)}님의 부관리자 권한을 해제할까요?`)) await updateDoc(r, { role: "member" });
       if (a === "approve") { await updateDoc(r, { role: "member" }); toast(`${u.name}님을 승인했습니다.`); }
       if (a === "edit") { await updateDoc(r, { editor: true }); toast(`${u.name}님에게 편집 권한을 주었습니다.`); }
       if (a === "unedit") { await updateDoc(r, { editor: false }); toast(`${u.name}님의 편집 권한을 해제했습니다.`); }
@@ -1261,7 +1269,7 @@ function adminMembers(body) {
   S.unsubs.users = onSnapshot(collection(db, "users"), s => { allUsers = s.docs.map(d => ({ id: d.id, ...d.data() })); if (S.view === "admin" && S.adminTab === "members") draw(); });
 }
 function openTransfer() {
-  const cands = allUsers.filter(u => u.id !== S.user.uid && (u.role === "member" || u.role === "admin"));
+  const cands = allUsers.filter(u => u.id !== S.user.uid && ["member", "subadmin", "admin"].includes(u.role));
   if (!cands.length) return toast("양도할 수 있는 승인된 회원이 없습니다.");
   const m = modal(`<h3>관리자 양도</h3>
     <div><div class="small muted" style="margin-bottom:6px">받을 회원</div>
