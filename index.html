@@ -37,7 +37,7 @@ a{color:var(--pri);cursor:pointer;text-decoration:none}
 .warn{background:#fff7e6;border:1px solid #f5d48a;color:#7a5a12;padding:10px;border-radius:10px;font-size:13px;line-height:1.5}
 .err{color:var(--danger);font-size:13px;min-height:18px}
 header{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--line);padding:10px 14px 0;padding-top:max(10px,env(safe-area-inset-top))}
-.hrow{display:flex;justify-content:space-between;align-items:center;padding-bottom:8px}
+.hrow{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding-bottom:8px}
 header .chips{padding:0 0 8px}
 .hist{margin:0 0 8px;position:relative}
 .hist-body{max-height:50vh;overflow:auto;background:#fafbfc;border:1px solid var(--line);border-radius:10px;padding:2px 12px 10px;font-size:14px;line-height:1.5}
@@ -53,13 +53,13 @@ header .chips{padding:0 0 8px}
 .hist-c{flex:1;min-width:0}
 .hist-foot{display:flex;justify-content:flex-end;margin-top:10px}
 @media(max-width:520px){.hist-row{flex-direction:column;gap:0}.hist-d{flex:none}}
-header .title{font-weight:700;font-size:17px}
+header .title{font-weight:700;font-size:17px;flex:1;min-width:0;line-height:1.5}
 .usage-b{margin-left:6px;font-size:11px;font-weight:600;color:var(--pri);background:#eef3ff;border:0;border-radius:10px;padding:2px 8px;vertical-align:middle}
 .usage-b.warn{color:var(--danger);background:#fdeceb}
 .hver{font-size:11px;font-weight:400;color:var(--muted);margin-left:6px}
-.hdr-r{display:flex;gap:6px;align-items:center}
+.hdr-r{display:flex;gap:6px;align-items:center;flex:0 0 auto}
 .icon-btn#meBtn{display:inline-flex;align-items:center;justify-content:center;padding:6px 8px;color:var(--text)}
-.icon-btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:6px 10px;font-size:13px;position:relative}
+.icon-btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:6px 10px;font-size:13px;position:relative;white-space:nowrap;min-height:34px}
 .badge{position:absolute;top:-6px;right:-6px;background:var(--danger);color:#fff;border-radius:10px;font-size:11px;padding:1px 6px}
 main{max-width:1100px;margin:0 auto;padding:12px 12px 100px}
 .chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}
@@ -187,7 +187,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v4.3";
+const VERSION = "v4.4";
 const SITE_TITLE = "가정상담위 자료실";
 const getTitle = () => { if (S.title) return S.title; try { return localStorage.getItem("ca_title") || SITE_TITLE; } catch { return SITE_TITLE; } };
 function applyTitle() {
