@@ -39,6 +39,10 @@ service cloud.firestore {
         || (isManager() && request.auth.uid != uid && resource.data.role == 'pending'
           && request.resource.data.role in ['member', 'blocked']
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role']))
+        // 부관리자: 일반 회원을 부관리자로 추가(메니저 추가)
+        || (isManager() && request.auth.uid != uid && resource.data.role == 'member'
+          && request.resource.data.role == 'subadmin'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role']))
         // 관리자가 양도하며 본인을 일반 회원으로 전환 (받는 사람이 관리자가 되는 경우만)
         || (isAdmin() && request.auth.uid == uid
           && request.resource.data.role == 'member'
