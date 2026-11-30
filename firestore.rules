@@ -9,6 +9,8 @@ service cloud.firestore {
     function approved() { return hasDoc() && myRole() in ['member', 'admin']; }
     function isAdmin() { return hasDoc() && myRole() == 'admin'; }
     // 왼쪽 연도·행사 편집: 관리자 + 관리자가 지정한 편집자
+    // 다른 사람 파일 삭제(휴지통 이동): 관리자 + 관리자가 지정한 회원
+    function isDeleter() { return isAdmin() || (approved() && get(userPath(request.auth.uid)).data.get('deleter', false) == true); }
     function isEditor() { return isAdmin() || (approved() && get(userPath(request.auth.uid)).data.get('editor', false) == true); }
 
     // 최초 가입자 = 관리자 지정용
@@ -62,7 +64,9 @@ service cloud.firestore {
         && request.resource.data.deleted == false;
       allow update: if isAdmin() || (approved()
         && resource.data.uploaderUid == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'folderId', 'eventId', 'month', 'deleted', 'deletedAt', 'deletedBy']));
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'folderId', 'eventId', 'month', 'deleted', 'deletedAt', 'deletedBy']))
+        || (isDeleter() && request.resource.data.deleted == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted', 'deletedAt', 'deletedBy']));
       allow delete: if isAdmin();
     }
 

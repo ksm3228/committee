@@ -104,10 +104,12 @@ main{max-width:1100px;margin:0 auto;padding:12px 12px 100px}
 .tab{border:0;background:none;padding:10px 14px;border-bottom:3px solid transparent;color:var(--muted)}
 .tab.on{color:var(--text);border-color:var(--text);font-weight:700}
 .list{display:flex;flex-direction:column;gap:8px}
+.item .row{flex-wrap:wrap;justify-content:flex-end}
 .item{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .item .info{min-width:0;flex:1}
 .item .nm{font-weight:600;word-break:break-all}
 .role{font-size:12px;padding:2px 8px;border-radius:10px;margin-left:6px;font-weight:600}
+.role.deleter{background:#fdeceb;color:var(--danger)}
 .role.editor{background:#f3ecff;color:#7a3fd1}
 .role.admin{background:#e8f0ff;color:var(--pri)}.role.member{background:#eef7f1;color:var(--ok)}.role.pending{background:#fff4e0;color:var(--warn)}.role.blocked{background:#fdeceb;color:var(--danger)}
 .thumb-s{width:44px;height:44px;border-radius:6px;object-fit:cover;background:#eee;flex:0 0 auto}
@@ -176,7 +178,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v3.8";
+const VERSION = "v3.9";
 const SITE_TITLE = "가정상담위 자료실";
 const getTitle = () => { if (S.title) return S.title; try { return localStorage.getItem("ca_title") || SITE_TITLE; } catch { return SITE_TITLE; } };
 function applyTitle() {
@@ -216,6 +218,8 @@ const S = { user:null, me:null, folders:[], years:[], events:[], cur:null, curEv
 const isKakao = /KAKAOTALK/i.test(navigator.userAgent);
 const amAdmin = () => S.me?.role === "admin";
 const canEdit = f => amAdmin() || f.uploaderUid === S.user?.uid;
+const amDeleter = () => amAdmin() || (S.me?.role === "member" && S.me?.deleter === true);
+const canDelete = f => canEdit(f) || amDeleter();
 
 /* ===== 유틸 ===== */
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -724,7 +728,7 @@ async function yearMenu(y) {
     if (k === "del") {
       if (!evs.length) { if (await confirmBox(`${y.year}년을 삭제할까요?`, "삭제", true)) await deleteDoc(doc(db, "years", y.id)); return; }
       const fdocs = (await Promise.all(evs.map(e => filesOfEvent(e.id)))).flat();
-      if (evs.some(e => !canEditNode(e)) || fdocs.some(d => !canEdit(d.data()))) return toast(NEED_ADMIN, 3500);
+      if (evs.some(e => !canEditNode(e)) || fdocs.some(d => !canDelete(d.data()))) return toast(NEED_ADMIN, 3500);
       const live = fdocs.filter(d => !d.data().deleted);
       if (!(await confirmBox(`${y.year}년을 삭제할까요?<br>행사 ${evs.length}개가 함께 삭제되고, 파일 ${live.length}개는 휴지통으로 이동합니다.<br><span class="muted small">${TRASH_DAYS}일 안에는 관리자가 휴지통에서 다른 행사로 복구할 수 있습니다.</span>`, "삭제", true))) return;
       await chunkedUpdate(live.map(d => d.ref), trashData());
@@ -757,7 +761,7 @@ async function eventMenu(ev) {
     }
     if (k === "del") {
       const fdocs = await filesOfEvent(ev.id);
-      if (fdocs.some(d => !canEdit(d.data()))) return toast(NEED_ADMIN, 3500);
+      if (fdocs.some(d => !canDelete(d.data()))) return toast(NEED_ADMIN, 3500);
       const live = fdocs.filter(d => !d.data().deleted);
       const msg = live.length ? `'${esc(ev.title)}' 행사를 삭제할까요?<br>안에 있는 파일 ${live.length}개는 휴지통으로 이동합니다.<br><span class="muted small">${TRASH_DAYS}일 안에는 관리자가 휴지통에서 다른 행사로 복구할 수 있습니다.</span>` : `'${esc(ev.title)}' 행사를 삭제할까요?`;
       if (!(await confirmBox(msg, "삭제", true))) return;
@@ -898,7 +902,12 @@ function drawSelBar() {
   const chosen = () => S.files.filter(f => S.sel.has(f.id));
   b.querySelector("#sDl").onclick = () => { const c = chosen(), med = c.filter(isMedia), docs = c.filter(f => !isMedia(f)); if (docs.length) downloadMany(docs); if (med.length) saveToPhotos(med); };
   b.querySelector("#sMv").onclick = () => editableOnly(chosen(), moveFiles);
-  b.querySelector("#sDel").onclick = () => editableOnly(chosen(), trashFiles);
+  b.querySelector("#sDel").onclick = async () => {
+    const list = chosen(), ok = list.filter(canDelete);
+    if (!ok.length) return toast("본인이 올린 파일만 삭제할 수 있습니다.");
+    if (ok.length < list.length) toast(`삭제할 수 있는 ${ok.length}개만 처리합니다.`);
+    if (await trashFiles(ok)) setSelMode(false);
+  };
 }
 async function editableOnly(list, fn) {
   const ok = list.filter(canEdit);
@@ -966,7 +975,7 @@ function openFileMenu(f) {
     <p class="muted small">${esc(f.uploaderName)} · ${fmtDate(f.createdAt)} · ${fmtSize(f.size)}</p>
     <button class="btn primary" data-a="dl">다운로드</button>
     ${ed && isMinutes(S.events.find(e => e.id === f.eventId)) ? `<button class="btn" data-a="month">월 변경 (지금 ${monthOf(f)}월)</button>` : ""}
-    ${ed ? `<button class="btn" data-a="ren">이름 변경</button><button class="btn" data-a="mv">다른 행사로 이동</button><button class="btn danger" data-a="del">삭제</button>` : ""}
+    ${ed ? `<button class="btn" data-a="ren">이름 변경</button><button class="btn" data-a="mv">다른 행사로 이동</button>` : ""}${canDelete(f) ? `<button class="btn danger" data-a="del">삭제</button>` : ""}
     <button class="btn" data-close>닫기</button>`);
   m.addEventListener("click", async e => {
     const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
@@ -994,7 +1003,7 @@ function openViewer(list, idx) {
       <div class="v-body">${f.kind === "video" ? `<video src="${esc(f.url)}" controls playsinline autoplay></video>` : `<img id="vImg" src="${esc(f.thumbUrl || f.url)}" alt="">`}
       ${list.length > 1 ? `<button class="v-nav prev" data-a="prev">‹</button><button class="v-nav next" data-a="next">›</button>` : ""}</div>
       <div class="v-bot"><span class="small" style="opacity:.8">${esc(f.uploaderName)} · ${fmtDate(f.createdAt)} · ${fmtSize(f.size)}</span>
-      <div class="row"><button class="v-btn" data-a="dl">${canSavePhotos() ? "사진에 저장" : "다운로드"}</button>${ed ? `<button class="v-btn" data-a="ren">이름변경</button><button class="v-btn" data-a="mv">이동</button><button class="v-btn" data-a="del" style="background:var(--danger)">삭제</button>` : ""}</div></div>`;
+      <div class="row"><button class="v-btn" data-a="dl">${canSavePhotos() ? "사진에 저장" : "다운로드"}</button>${ed ? `<button class="v-btn" data-a="ren">이름변경</button><button class="v-btn" data-a="mv">이동</button>` : ""}${canDelete(f) ? `<button class="v-btn" data-a="del" style="background:var(--danger)">삭제</button>` : ""}</div></div>`;
     if (f.kind === "image" && f.thumbUrl && f.thumbUrl !== f.url) {
       const im = pre(idx), cur = f.id;
       const swap = () => { const el = v.querySelector("#vImg"); if (el && list[idx]?.id === cur) el.src = f.url; };
@@ -1166,11 +1175,11 @@ function adminMembers(body) {
       const me = u.id === S.user.uid; let act = "";
       if (!me) {
         if (u.role === "pending") act = `<button class="btn sm ok" data-a="approve">승인</button><button class="btn sm" data-a="block">거절</button>`;
-        else if (u.role === "member") act = `<button class="btn sm ${u.editor ? "" : "primary"}" data-a="${u.editor ? "unedit" : "edit"}">${u.editor ? "편집 권한 해제" : "편집 권한 주기"}</button><button class="btn sm" data-a="block">차단</button><button class="btn sm" data-a="del">삭제</button>`;
+        else if (u.role === "member") act = `<button class="btn sm ${u.editor ? "" : "primary"}" data-a="${u.editor ? "unedit" : "edit"}">${u.editor ? "편집 권한 해제" : "편집 권한 주기"}</button><button class="btn sm ${u.deleter ? "" : "primary"}" data-a="${u.deleter ? "undel" : "deler"}">${u.deleter ? "삭제 권한 해제" : "삭제 권한 주기"}</button><button class="btn sm" data-a="block">차단</button><button class="btn sm" data-a="del">삭제</button>`;
         else if (u.role === "admin") act = `<button class="btn sm" data-a="demote">관리자 해제</button>`;
         else if (u.role === "blocked") act = `<button class="btn sm" data-a="approve">차단 해제</button><button class="btn sm" data-a="del">삭제</button>`;
       }
-      return `<div class="item" data-id="${u.id}"><div class="info"><span class="nm">${esc(u.name)}${me ? " (나)" : ""}</span><span class="role ${u.role}">${label[u.role] || u.role}</span>${u.role === "member" && u.editor ? `<span class="role editor">편집자</span>` : ""}<div class="muted small">${esc(u.email)}</div></div><div class="row">${act}</div></div>`;
+      return `<div class="item" data-id="${u.id}"><div class="info"><span class="nm">${esc(u.name)}${me ? " (나)" : ""}</span><span class="role ${u.role}">${label[u.role] || u.role}</span>${u.role === "member" && u.editor ? `<span class="role editor">편집자</span>` : ""}${u.role === "member" && u.deleter ? `<span class="role deleter">삭제권한</span>` : ""}<div class="muted small">${esc(u.email)}</div></div><div class="row">${act}</div></div>`;
     };
     const pend = us.filter(u => u.role === "pending"), rest = us.filter(u => u.role !== "pending");
     body.innerHTML = `<button class="btn primary" id="trB" style="width:100%">관리자 양도</button>
@@ -1186,6 +1195,8 @@ function adminMembers(body) {
       if (a === "approve") { await updateDoc(r, { role: "member" }); toast(`${u.name}님을 승인했습니다.`); }
       if (a === "edit") { await updateDoc(r, { editor: true }); toast(`${u.name}님에게 편집 권한을 주었습니다.`); }
       if (a === "unedit") { await updateDoc(r, { editor: false }); toast(`${u.name}님의 편집 권한을 해제했습니다.`); }
+      if (a === "deler") { await updateDoc(r, { deleter: true }); toast(`${u.name}님에게 삭제 권한을 주었습니다.`); }
+      if (a === "undel") { await updateDoc(r, { deleter: false }); toast(`${u.name}님의 삭제 권한을 해제했습니다.`); }
       if (a === "block" && await confirmBox(`${esc(u.name)}님을 ${u.role === "pending" ? "거절" : "차단"}할까요?`, "확인", true)) await updateDoc(r, { role: "blocked" });
       if (a === "demote" && await confirmBox(`${esc(u.name)}님의 관리자 권한을 해제하고 일반 회원으로 바꿀까요?`)) await updateDoc(r, { role: "member" });
       if (a === "del" && await confirmBox(`${esc(u.name)}님을 회원 목록에서 삭제할까요?<br><span class="muted small">올린 파일은 그대로 남습니다. 다시 로그인하면 새로 가입 신청을 하게 됩니다.</span>`, "삭제", true)) await deleteDoc(r);
