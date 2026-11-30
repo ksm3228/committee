@@ -58,6 +58,7 @@ header .title{font-weight:700;font-size:17px}
 .usage-b.warn{color:var(--danger);background:#fdeceb}
 .hver{font-size:11px;font-weight:400;color:var(--muted);margin-left:6px}
 .hdr-r{display:flex;gap:6px;align-items:center}
+.icon-btn#meBtn{display:inline-flex;align-items:center;justify-content:center;padding:6px 8px;color:var(--text)}
 .icon-btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:6px 10px;font-size:13px;position:relative}
 .badge{position:absolute;top:-6px;right:-6px;background:var(--danger);color:#fff;border-radius:10px;font-size:11px;padding:1px 6px}
 main{max-width:1100px;margin:0 auto;padding:12px 12px 100px}
@@ -186,7 +187,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v4.2";
+const VERSION = "v4.3";
 const SITE_TITLE = "가정상담위 자료실";
 const getTitle = () => { if (S.title) return S.title; try { return localStorage.getItem("ca_title") || SITE_TITLE; } catch { return SITE_TITLE; } };
 function applyTitle() {
@@ -432,7 +433,11 @@ function renderMain() {
   S.unsubs.events = onSnapshot(collection(db, "events"), s => { S.events = s.docs.map(d => ({ id: d.id, ...d.data() })); if (S.view === "files") { drawSide(); refreshContent(); } }, e => loadErr("행사 목록", e));
   renderView();
 }
-function updateHeader() { const b = document.getElementById("meBtn"); if (b) b.textContent = S.me?.name || "내 정보"; }
+function updateHeader() {
+  const b = document.getElementById("meBtn"); if (!b) return;
+  b.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>`;
+  b.title = b.ariaLabel = (S.me?.name || "내 정보") + " · 내 정보";
+}
 
 /* ===== 이전 사역 내역 (제목 아래, 기본 접힘) ===== */
 const HISTORY = [
