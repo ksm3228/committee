@@ -82,7 +82,7 @@ service cloud.firestore {
 
     // 이전 사역 등 사이트 공통 내용: 회원 읽기, 관리자만 수정
     match /site/{id} {
-      allow read: if approved();
+      allow read: if approved() || (id == 'notices' && signedIn());
       allow write: if isAdmin() || (id == 'notices' && isManager());
     }
 

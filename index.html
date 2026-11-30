@@ -55,6 +55,17 @@ header .chips{padding:0 0 8px}
 .hist-c{flex:1;min-width:0}
 .hist-foot{display:flex;justify-content:flex-end;margin-top:10px}
 .infos{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+.hist.locked .hist-body,.hist.locked .hist-tg{pointer-events:none}
+.wait-wrap{position:relative;min-height:calc(100vh - 220px);padding:16px;overflow:hidden}
+.wait-fake{filter:blur(3px);opacity:.45;pointer-events:none;user-select:none}
+.wf-row{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:8px}
+.wf-row span{display:block;height:12px;background:#d9dee6;border-radius:6px}
+.wf-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin-top:12px}
+.wf-grid span{aspect-ratio:1;background:#d9dee6;border-radius:6px}
+.wait-msg{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);background:#fff;border-radius:14px;box-shadow:0 6px 30px rgba(0,0,0,.12);padding:22px 26px;text-align:center;width:min(90vw,360px);line-height:1.6}
+.wait-msg>b{font-size:18px;display:block;margin:4px 0 6px}
+.wait-msg p{margin:0 0 6px;color:var(--muted);font-size:14px}
+.wait-ico{font-size:28px}
 .info-tabs{display:none}
 .new-b{display:inline-block;background:var(--danger);color:#fff;font-size:10px;font-weight:700;border-radius:8px;padding:0 5px;line-height:15px;vertical-align:1px}
 .note-row{align-items:flex-start}.note-t{white-space:pre-wrap}
@@ -218,7 +229,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v5.5";
+const VERSION = "v5.6";
 const SITE_TITLE = "가정상담위 자료실";
 const getTitle = () => { if (S.title) return S.title; try { return localStorage.getItem("ca_title") || SITE_TITLE; } catch { return SITE_TITLE; } };
 function applyTitle() {
@@ -391,10 +402,30 @@ onAuthStateChanged(auth, async u => {
     if (!S.mainReady || prev !== role) renderMain(); else { updateHeader(); if (!amEditor()) S.editMode = false; if (S.view === "files") { drawSide(); drawContent(); } }
   }, () => renderWaiting());
 });
-function unsubMainListeners() { ["folders","years","events","files","pending","users","site","settings","usage","notices"].forEach(unsub); }
+function unsubMainListeners() { ["folders","years","events","files","pending","users","site","settings","usage","notices","wnotes"].forEach(unsub); }
 
+function noteListHTML(items) {
+  const week = Date.now() - 7 * 86400000;
+  const fmt = ms => { const d = new Date(ms); return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`; };
+  items = [...(items || [])].sort((a, b) => (b.date || 0) - (a.date || 0));
+  return `<div class="hist-t">[공지사항]</div>` + (items.length ? items.map(n => `<div class="hist-row note-row"><span class="hist-d">${fmt(n.date)}${n.date > week ? ` <span class="new-b">N</span>` : ""}</span><span class="hist-c note-t">${esc(n.text)}</span></div>`).join("")
+    : `<div class="hist-row"><span class="hist-c muted">등록된 공지가 없습니다.</span></div>`);
+}
 function renderWaiting() {
   const r = S.me?.role;
+  if (S.me && r === "pending") {
+    app.innerHTML = `<header><div class="hrow"><div class="title">${esc(getTitle())}</div><div class="hdr-r"><button class="icon-btn" id="lo">로그아웃</button></div></div>
+      <div class="infos" style="grid-template-columns:1fr"><div class="hist locked" id="wNote"><div class="hist-body"><div class="hist-inner" id="wNoteBody">${noteListHTML([])}</div></div><button class="hist-tg" tabindex="-1">공지사항 펼쳐보기 ▾</button></div></div></header>
+      <div class="wait-wrap">
+        <div class="wait-fake" aria-hidden="true">${Array.from({ length: 6 }, (_, i) => `<div class="wf-row"><span style="width:${38 + (i * 13) % 40}%"></span></div>`).join("")}<div class="wf-grid">${"<span></span>".repeat(16)}</div></div>
+        <div class="wait-msg"><div class="wait-ico">⏳</div><b>가입 승인 대기 중입니다</b><p><b>${esc(S.me.name)}</b>님, 가입 신청이 접수되었습니다.<br>관리자가 승인하면 이 화면이 자동으로 바뀝니다.</p><div class="muted small">${esc(S.user?.email)}</div></div>
+      </div>`;
+    document.getElementById("lo").onclick = () => signOut(auth);
+    unsub("wnotes");
+    S.unsubs.wnotes = onSnapshot(doc(db, "site", "notices"), s => { const b = document.getElementById("wNoteBody"); if (b) b.innerHTML = noteListHTML(s.exists() ? s.data().items : []); }, () => {});
+    return;
+  }
+  unsub("wnotes");
   const msg = !S.me ? "가입 정보가 없습니다. 다시 신청해 주세요."
     : r === "blocked" ? "이용이 제한된 계정입니다. 관리자에게 문의하세요."
     : `<b>${esc(S.me.name)}</b>님, 가입 신청이 접수되었습니다.<br>관리자가 승인하면 이 화면이 자동으로 바뀝니다.`;
