@@ -184,7 +184,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v4.0";
+const VERSION = "v4.1";
 const SITE_TITLE = "가정상담위 자료실";
 const getTitle = () => { if (S.title) return S.title; try { return localStorage.getItem("ca_title") || SITE_TITLE; } catch { return SITE_TITLE; } };
 function applyTitle() {
@@ -373,6 +373,7 @@ function renderWaiting() {
 /* ===== 메인 ===== */
 function renderMain() {
   S.mainReady = true;
+  S.sideOpen = true; // 로그인 직후 왼쪽 연도·행사 탭 열린 상태로 시작
   unsubMainListeners();
   app.innerHTML = `
   <header id="hdr"><div class="hrow"><div class="title"><span id="siteTitle">${esc(getTitle())}</span>${amAdmin() ? `<button class="mini" id="titleEdit" title="제목 수정">✎</button>` : ""}${amAdmin() ? `<span class="hver">${VERSION}</span>` : ""}</div><div class="hdr-r">
