@@ -41,7 +41,8 @@ header{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid 
 header .chips{padding:0 0 8px}
 .hist{margin:0 0 8px;position:relative}
 .hist-body{max-height:50vh;overflow:auto;background:#fafbfc;border:1px solid var(--line);border-radius:10px;padding:2px 12px 10px;font-size:14px;line-height:1.5}
-.hist:not(.open) .hist-body{max-height:4.6em;overflow:hidden;padding-bottom:0;-webkit-mask-image:linear-gradient(#000 45%,transparent);mask-image:linear-gradient(#000 45%,transparent);cursor:pointer}
+.hist:not(.open) .hist-body{max-height:4.6em;overflow:hidden;padding-bottom:0;cursor:pointer}
+.hist:not(.open) .hist-inner{-webkit-mask-image:linear-gradient(#000 40%,transparent 3.6em);mask-image:linear-gradient(#000 40%,transparent 3.6em)}
 .hist:not(.open) .hist-foot{display:none}
 .hist-tg{display:block;margin:6px auto 0;font-size:13px;color:var(--pri);padding:4px 14px;border:1px solid #d6e2fb;background:#f2f6ff;border-radius:16px}
 .hist:not(.open) .hist-tg{margin-top:-10px;position:relative}
@@ -173,7 +174,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v3.3";
+const VERSION = "v3.4";
 const SITE_TITLE = "위원회 자료실";
 const FREE_BYTES = 5 * 1024 ** 3;       // 무료 저장 용량 기준 5GB
 const MAX_FILE = 100 * 1024 * 1024;     // 파일당 최대 100MB
@@ -443,11 +444,11 @@ function historyHTML() {
 function drawHistory() {
   const body = document.getElementById("histBody"); if (!body) return;
   const secs = S.history || histDefault();
-  body.innerHTML = secs.map(x => `<div class="hist-t">[${esc(x.title)}]</div>${x.items.map(line => {
+  body.innerHTML = `<div class="hist-inner">` + secs.map(x => `<div class="hist-t">[${esc(x.title)}]</div>${x.items.map(line => {
     const i = line.indexOf(" : ");
     return i < 0 ? `<div class="hist-row"><span class="hist-c">${esc(line)}</span></div>`
       : `<div class="hist-row"><span class="hist-d">${esc(line.slice(0, i))}</span><span class="hist-c">${esc(line.slice(i + 3))}</span></div>`;
-  }).join("")}`).join("") + (amAdmin() ? `<div class="hist-foot"><button class="btn sm" id="histEdit">내용 편집</button></div>` : "");
+  }).join("")}`).join("") + (amAdmin() ? `<div class="hist-foot"><button class="btn sm" id="histEdit">내용 편집</button></div>` : "") + `</div>`;
   const eb = document.getElementById("histEdit"); if (eb) eb.onclick = editHistory;
   const h = document.getElementById("hist"), tg = document.getElementById("histTg");
   const setTg = () => { tg.textContent = h.classList.contains("open") ? "이전 사역 접기 ▴" : "이전 사역 펼쳐보기 ▾"; };
