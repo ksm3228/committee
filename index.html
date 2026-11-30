@@ -54,6 +54,19 @@ header .chips{padding:0 0 8px}
 .hist-d{flex:0 0 150px;color:var(--pri);font-weight:600;font-size:13px}
 .hist-c{flex:1;min-width:0}
 .hist-foot{display:flex;justify-content:flex-end;margin-top:10px}
+.infos{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+.info-tabs{display:none}
+.new-b{display:inline-block;background:var(--danger);color:#fff;font-size:10px;font-weight:700;border-radius:8px;padding:0 5px;line-height:15px;vertical-align:1px}
+.note-row{align-items:flex-start}.note-t{white-space:pre-wrap}
+.note-act{flex:0 0 auto;display:flex;gap:2px}
+.hist:not(.open) .note-act{display:none}
+@media(max-width:759px){
+ .infos{display:block}
+ .info-tabs{display:flex;gap:6px;margin:0 0 6px}
+ .info-tabs button{border:1px solid var(--line);background:#fff;border-radius:16px;padding:4px 12px;font-size:13px;color:var(--muted)}
+ .info-tabs button.on{background:var(--text);color:#fff;border-color:var(--text)}
+ .infos[data-tab=note] #hist,.infos[data-tab=hist] #note{display:none}
+}
 @media(max-width:520px){.hist-row{flex-direction:column;gap:0}.hist-d{flex:none}}
 header .title{font-weight:700;font-size:17px;flex:1;min-width:0;line-height:1.5}
 .usage-b{margin-left:6px;font-size:11px;font-weight:600;color:var(--pri);background:#eef3ff;border:0;border-radius:10px;padding:2px 8px;vertical-align:middle}
@@ -205,7 +218,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v5.4";
+const VERSION = "v5.5";
 const SITE_TITLE = "가정상담위 자료실";
 const getTitle = () => { if (S.title) return S.title; try { return localStorage.getItem("ca_title") || SITE_TITLE; } catch { return SITE_TITLE; } };
 function applyTitle() {
@@ -378,7 +391,7 @@ onAuthStateChanged(auth, async u => {
     if (!S.mainReady || prev !== role) renderMain(); else { updateHeader(); if (!amEditor()) S.editMode = false; if (S.view === "files") { drawSide(); drawContent(); } }
   }, () => renderWaiting());
 });
-function unsubMainListeners() { ["folders","years","events","files","pending","users","site","settings","usage"].forEach(unsub); }
+function unsubMainListeners() { ["folders","years","events","files","pending","users","site","settings","usage","notices"].forEach(unsub); }
 
 function renderWaiting() {
   const r = S.me?.role;
@@ -427,6 +440,10 @@ function renderMain() {
   }
   S.unsubs.settings = onSnapshot(doc(db, "site", "settings"), s => { const t = s.exists() ? s.data().title : null; S.title = t || SITE_TITLE; applyTitle(); }, () => {});
   S.unsubs.site = onSnapshot(doc(db, "site", "history"), s => { S.history = s.exists() ? s.data().sections : null; drawHistory(); }, () => {});
+  drawNotices();
+  S.unsubs.notices = onSnapshot(doc(db, "site", "notices"), s => { S.notices = s.exists() ? (s.data().items || []) : []; drawNotices(); }, () => {});
+  const infos = document.getElementById("infos");
+  infos.querySelector(".info-tabs").onclick = e => { const b = e.target.closest("[data-tab]"); if (!b) return; infos.dataset.tab = b.dataset.tab; infos.querySelectorAll(".info-tabs button").forEach(x => x.classList.toggle("on", x === b)); };
   const hdr = document.getElementById("hdr");
   const setHH = () => document.documentElement.style.setProperty("--hh", hdr.offsetHeight + "px");
   setHH(); if (window.ResizeObserver) new ResizeObserver(setHH).observe(hdr);
@@ -503,7 +520,11 @@ function histParse(text) {
   return secs;
 }
 function historyHTML() {
-  return `<div class="hist" id="hist"><div class="hist-body" id="histBody"></div><button class="hist-tg" id="histTg">이전 사역 펼쳐보기 ▾</button></div>`;
+  return `<div class="infos" id="infos" data-tab="note">
+    <div class="info-tabs"><button class="on" data-tab="note">공지사항</button><button data-tab="hist">이전 사역</button></div>
+    <div class="hist" id="hist"><div class="hist-body" id="histBody"></div><button class="hist-tg" id="histTg">이전 사역 펼쳐보기 ▾</button></div>
+    <div class="hist" id="note"><div class="hist-body" id="noteBody"></div><button class="hist-tg" id="noteTg">공지사항 펼쳐보기 ▾</button></div>
+  </div>`;
 }
 function drawHistory() {
   const body = document.getElementById("histBody"); if (!body) return;
@@ -514,11 +535,51 @@ function drawHistory() {
       : `<div class="hist-row"><span class="hist-d">${esc(line.slice(0, i))}</span><span class="hist-c">${esc(line.slice(i + 3))}</span></div>`;
   }).join("")}`).join("") + (amAdmin() ? `<div class="hist-foot"><button class="btn sm" id="histEdit">내용 편집</button></div>` : "") + `</div>`;
   const eb = document.getElementById("histEdit"); if (eb) eb.onclick = editHistory;
-  const h = document.getElementById("hist"), tg = document.getElementById("histTg");
-  const setTg = () => { tg.textContent = h.classList.contains("open") ? "이전 사역 접기 ▴" : "이전 사역 펼쳐보기 ▾"; };
+  wirePanel("hist", "이전 사역");
+}
+function wirePanel(id, label) {
+  const h = document.getElementById(id), body = h?.querySelector(".hist-body"), tg = h?.querySelector(".hist-tg"); if (!tg) return;
+  const setTg = () => { tg.textContent = h.classList.contains("open") ? `${label} 접기 ▴` : `${label} 펼쳐보기 ▾`; };
   tg.onclick = () => { if (h.classList.contains("open")) { h.classList.remove("open"); h.classList.add("closed"); } else { h.classList.remove("closed"); h.classList.add("open"); } body.scrollTop = 0; setTg(); };
-  body.onclick = e => { if (!h.classList.contains("open") && !e.target.closest("button")) { h.classList.add("open"); setTg(); } };
+  body.onclick = e => { if (!h.classList.contains("open") && !e.target.closest("button")) { h.classList.remove("closed"); h.classList.add("open"); setTg(); } };
   setTg();
+}
+/* ===== 공지사항 (관리자·매니저 작성) ===== */
+function drawNotices() {
+  const body = document.getElementById("noteBody"); if (!body) return;
+  const items = [...(S.notices || [])].sort((a, b) => (b.date || 0) - (a.date || 0));
+  const week = Date.now() - 7 * 86400000;
+  const fmt = ms => { const d = new Date(ms); return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`; };
+  body.innerHTML = `<div class="hist-inner"><div class="hist-t">[공지사항]</div>${items.length ? items.map(n => `<div class="hist-row note-row" data-id="${esc(n.id)}"><span class="hist-d">${fmt(n.date)}${n.date > week ? ` <span class="new-b">N</span>` : ""}</span><span class="hist-c note-t">${esc(n.text)}</span>${amManager() ? `<span class="note-act"><button class="mini" data-a="nEdit">✎</button><button class="mini" data-a="nDel">✕</button></span>` : ""}</div>`).join("") : `<div class="hist-row"><span class="hist-c muted">등록된 공지가 없습니다.</span></div>`}
+    ${amManager() ? `<div class="hist-foot"><button class="btn sm primary" data-a="nAdd">＋ 공지 추가</button></div>` : ""}</div>`;
+  body.querySelectorAll("[data-a]").forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const a = b.dataset.a, id = b.closest("[data-id]")?.dataset.id;
+    if (a === "nAdd") editNotice(null);
+    if (a === "nEdit") editNotice(items.find(n => n.id === id));
+    if (a === "nDel") deleteNotice(id);
+  });
+  wirePanel("note", "공지사항");
+}
+const saveNotices = items => setDoc(doc(db, "site", "notices"), { items, updatedAt: serverTimestamp(), updatedBy: S.me.name });
+function editNotice(n) {
+  const m = modal(`<h3>${n ? "공지 수정" : "공지 추가"}</h3>
+    <textarea id="nTa" rows="6" placeholder="공지 내용을 입력하세요" style="width:100%;font:inherit;font-size:16px;line-height:1.5;padding:10px;border:1px solid var(--line);border-radius:10px;resize:vertical"></textarea>
+    <div class="row end"><button class="btn" data-close>취소</button><button class="btn primary" id="nSave">저장</button></div>`);
+  const ta = m.querySelector("#nTa"); ta.value = n ? n.text : ""; setTimeout(() => ta.focus(), 50);
+  m.querySelector("#nSave").onclick = async () => {
+    const text = ta.value.trim(); if (!text) return toast("내용을 입력하세요.");
+    const items = [...(S.notices || [])];
+    if (n) { const i = items.findIndex(x => x.id === n.id); if (i >= 0) items[i] = { ...items[i], text, editedBy: S.me.name }; }
+    else items.push({ id: Math.random().toString(36).slice(2, 10), text, date: Date.now(), by: S.me.name });
+    try { await saveNotices(items); m.remove(); toast("저장했습니다."); }
+    catch (e) { toast(e.code === "permission-denied" ? "저장 권한이 없습니다. Firestore 규칙을 다시 게시해 주세요." : "실패: " + e.code, 4000); }
+  };
+}
+async function deleteNotice(id) {
+  if (!(await confirmBox("이 공지를 삭제할까요?", "삭제", true))) return;
+  try { await saveNotices((S.notices || []).filter(n => n.id !== id)); toast("삭제했습니다."); }
+  catch (e) { toast(e.code === "permission-denied" ? "저장 권한이 없습니다. Firestore 규칙을 다시 게시해 주세요." : "실패: " + e.code, 4000); }
 }
 function editHistory() {
   const m = modal(`<h3>이전 사역 편집</h3>
