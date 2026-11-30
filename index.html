@@ -229,7 +229,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v5.8";
+const VERSION = "v5.9";
 const SITE_TITLE = "가정상담위 자료실";
 // 가입 신청 알림: 회계 장부 Apps Script를 함께 사용 (카톡 나와의 채팅 + Gmail)
 const NOTIFY_URL = "https://script.google.com/macros/s/AKfycbxq4x9oKFnPN8Cho2ubgUMW2ApKDco-pH_jJpDC4iMp82lIxn8zPrGihjV6kKKq8kiB/exec";
@@ -428,6 +428,7 @@ function renderWaiting() {
         <div class="wait-msg"><div class="wait-ico">⏳</div><b>가입 승인 대기 중입니다</b><p><b>${esc(S.me.name)}</b>님, 가입 신청이 접수되었습니다.<br>관리자가 승인하면 이 화면이 자동으로 바뀝니다.</p><div class="muted small">${esc(S.user?.email)}</div></div>
       </div>`;
     document.getElementById("lo").onclick = () => signOut(auth);
+    if (S.notifiedUid !== S.user?.uid) { S.notifiedUid = S.user?.uid; notifySignup(S.user); }   // 대기 중이면 접속 때마다 알림 요청(서버에서 신청당 1회만 발송)
     unsub("wnotes");
     S.unsubs.wnotes = onSnapshot(doc(db, "site", "notices"), s => { const b = document.getElementById("wNoteBody"); if (b) b.innerHTML = noteListHTML(s.exists() ? s.data().items : []); }, () => {});
     return;
