@@ -173,7 +173,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v3.2";
+const VERSION = "v3.3";
 const SITE_TITLE = "위원회 자료실";
 const FREE_BYTES = 5 * 1024 ** 3;       // 무료 저장 용량 기준 5GB
 const MAX_FILE = 100 * 1024 * 1024;     // 파일당 최대 100MB
@@ -950,14 +950,22 @@ function openViewer(list, idx) {
   const v = document.createElement("div"); v.className = "viewer"; document.body.appendChild(v);
   const close = () => { v.remove(); document.removeEventListener("keydown", key); };
   const go = d => { if (list.length < 2) return; idx = (idx + d + list.length) % list.length; draw(); };
+  const preload = new Map();
+  const pre = i => { const g = list[(i + list.length) % list.length]; if (g && g.kind === "image" && !preload.has(g.id)) { const im = new Image(); im.src = g.url; preload.set(g.id, im); } return preload.get(g?.id); };
   function draw() {
     const f = list[idx]; if (!f) return close();
     const ed = canEdit(f);
     v.innerHTML = `<div class="v-top"><span class="small">${idx + 1} / ${list.length}</span><span class="v-name">${esc(f.name)}</span><button class="v-btn" data-a="close">✕</button></div>
-      <div class="v-body">${f.kind === "video" ? `<video src="${esc(f.url)}" controls playsinline autoplay></video>` : `<img src="${esc(f.url)}" alt="">`}
+      <div class="v-body">${f.kind === "video" ? `<video src="${esc(f.url)}" controls playsinline autoplay></video>` : `<img id="vImg" src="${esc(f.thumbUrl || f.url)}" alt="">`}
       ${list.length > 1 ? `<button class="v-nav prev" data-a="prev">‹</button><button class="v-nav next" data-a="next">›</button>` : ""}</div>
       <div class="v-bot"><span class="small" style="opacity:.8">${esc(f.uploaderName)} · ${fmtDate(f.createdAt)} · ${fmtSize(f.size)}</span>
       <div class="row"><button class="v-btn" data-a="dl">${canSavePhotos() ? "사진에 저장" : "다운로드"}</button>${ed ? `<button class="v-btn" data-a="ren">이름변경</button><button class="v-btn" data-a="mv">이동</button><button class="v-btn" data-a="del" style="background:var(--danger)">삭제</button>` : ""}</div></div>`;
+    if (f.kind === "image" && f.thumbUrl && f.thumbUrl !== f.url) {
+      const im = pre(idx), cur = f.id;
+      const swap = () => { const el = v.querySelector("#vImg"); if (el && list[idx]?.id === cur) el.src = f.url; };
+      if (im.complete && im.naturalWidth) swap(); else im.addEventListener("load", swap, { once: true });
+    }
+    if (list.length > 1) { pre(idx + 1); pre(idx - 1); }
   }
   v.addEventListener("click", async e => {
     const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
