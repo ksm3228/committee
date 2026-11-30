@@ -191,7 +191,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v4.8";
+const VERSION = "v4.9";
 const SITE_TITLE = "가정상담위 자료실";
 const getTitle = () => { if (S.title) return S.title; try { return localStorage.getItem("ca_title") || SITE_TITLE; } catch { return SITE_TITLE; } };
 function applyTitle() {
@@ -1182,6 +1182,24 @@ async function uploadFiles(files) {
     panel.querySelector("#upX").onclick = () => panel.classList.add("hide");
   } else { panel.classList.add("hide"); toast(`${files.length}개를 올렸습니다.`); }
 }
+// 캡처 붙여넣기(Ctrl+V / Cmd+V)로 바로 올리기
+document.addEventListener("paste", e => {
+  if (S.view !== "files" || !S.mainReady) return;
+  const t = e.target; if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+  if (document.querySelector(".modal-bg, .viewer")) return;
+  const items = [...(e.clipboardData?.items || [])].filter(i => i.kind === "file");
+  if (!items.length) return;
+  e.preventDefault();
+  const d = new Date(), pad = n => String(n).padStart(2, "0");
+  const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+  const files = items.map((it, i) => {
+    const f = it.getAsFile(); if (!f) return null;
+    if (!/^image\//.test(f.type) || (f.name && !/^image\.(png|jpe?g|gif)$/i.test(f.name))) return f;
+    const ext = (f.type.split("/")[1] || "png").replace("jpeg", "jpg");
+    return new File([f], `캡처_${stamp}${items.length > 1 ? "_" + (i + 1) : ""}.${ext}`, { type: f.type });
+  }).filter(Boolean);
+  if (files.length) { toast("붙여넣은 캡처를 올립니다."); uploadFiles(files); }
+});
 function setupDrop() {
   let hint = null, cnt = 0;
   const show = on => { if (on && !hint) { hint = document.createElement("div"); hint.className = "drop-hint"; hint.textContent = "여기에 놓으면 업로드됩니다"; document.body.appendChild(hint); } if (!on && hint) { hint.remove(); hint = null; } };
