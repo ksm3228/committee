@@ -68,7 +68,8 @@ header .chips{padding:0 0 8px}
 .wait-ico{font-size:28px}
 .info-tabs{display:none}
 .new-b{display:inline-block;background:var(--danger);color:#fff;font-size:10px;font-weight:700;border-radius:8px;padding:0 5px;line-height:15px;vertical-align:1px}
-.note-row{align-items:flex-start}.note-t{white-space:pre-wrap}
+.note-row{align-items:flex-start;flex-direction:row!important}
+.hist-inner>.note-row:first-child{border-top:0;padding-top:8px}.note-t{white-space:pre-wrap}
 .note-act{flex:0 0 auto;display:flex;gap:2px}
 .hist:not(.open) .note-act{display:none}
 @media(max-width:759px){
@@ -229,7 +230,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v5.9";
+const VERSION = "v6.0";
 const SITE_TITLE = "가정상담위 자료실";
 // 가입 신청 알림: 회계 장부 Apps Script를 함께 사용 (카톡 나와의 채팅 + Gmail)
 const NOTIFY_URL = "https://script.google.com/macros/s/AKfycbxq4x9oKFnPN8Cho2ubgUMW2ApKDco-pH_jJpDC4iMp82lIxn8zPrGihjV6kKKq8kiB/exec";
@@ -415,7 +416,7 @@ function noteListHTML(items) {
   const week = Date.now() - 7 * 86400000;
   const fmt = ms => { const d = new Date(ms); return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`; };
   items = [...(items || [])].sort((a, b) => (b.date || 0) - (a.date || 0));
-  return `<div class="hist-t">[공지사항]</div>` + (items.length ? items.map(n => `<div class="hist-row note-row"><span class="hist-d">${fmt(n.date)}${n.date > week ? ` <span class="new-b">N</span>` : ""}</span><span class="hist-c note-t">${esc(n.text)}</span></div>`).join("")
+  return (items.length ? items.map(n => `<div class="hist-row note-row"><span class="hist-c note-t">${n.date > week ? `<span class="new-b">N</span> ` : ""}${esc(n.text)}</span></div>`).join("")
     : `<div class="hist-row"><span class="hist-c muted">등록된 공지가 없습니다.</span></div>`);
 }
 function renderWaiting() {
@@ -589,7 +590,7 @@ function drawNotices() {
   const items = [...(S.notices || [])].sort((a, b) => (b.date || 0) - (a.date || 0));
   const week = Date.now() - 7 * 86400000;
   const fmt = ms => { const d = new Date(ms); return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`; };
-  body.innerHTML = `<div class="hist-inner"><div class="hist-t">[공지사항]</div>${items.length ? items.map(n => `<div class="hist-row note-row" data-id="${esc(n.id)}"><span class="hist-d">${fmt(n.date)}${n.date > week ? ` <span class="new-b">N</span>` : ""}</span><span class="hist-c note-t">${esc(n.text)}</span>${amManager() ? `<span class="note-act"><button class="mini" data-a="nEdit">✎</button><button class="mini" data-a="nDel">✕</button></span>` : ""}</div>`).join("") : `<div class="hist-row"><span class="hist-c muted">등록된 공지가 없습니다.</span></div>`}
+  body.innerHTML = `<div class="hist-inner">${items.length ? items.map(n => `<div class="hist-row note-row" data-id="${esc(n.id)}"><span class="hist-c note-t">${n.date > week ? `<span class="new-b">N</span> ` : ""}${esc(n.text)}</span>${amManager() ? `<span class="note-act"><button class="mini" data-a="nEdit">✎</button><button class="mini" data-a="nDel">✕</button></span>` : ""}</div>`).join("") : `<div class="hist-row"><span class="hist-c muted">등록된 공지가 없습니다.</span></div>`}
     ${amManager() ? `<div class="hist-foot"><button class="btn sm primary" data-a="nAdd">＋ 공지 추가</button></div>` : ""}</div>`;
   body.querySelectorAll("[data-a]").forEach(b => b.onclick = e => {
     e.stopPropagation();
