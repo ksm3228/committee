@@ -60,6 +60,11 @@ header .chips{padding:0 0 8px}
 .mn-tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 #mnBody{width:100%;min-height:55vh;font:inherit;font-size:16px;line-height:1.75;padding:14px;border:1px solid var(--line);border-radius:10px;resize:vertical;background:#fff;tab-size:2}
 .mn-act{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.mn-thumbs{display:flex;gap:8px;flex-wrap:wrap}
+.mn-thumbs:empty{display:none}
+.mn-th{position:relative;width:96px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:4px;text-align:center;font-size:12px;color:var(--muted)}
+.mn-th img{width:100%;height:64px;object-fit:cover;border-radius:4px;display:block;margin-bottom:2px}
+.mn-th .mini{position:absolute;top:2px;right:2px;background:#fff;border-radius:50%;padding:0 5px;font-size:13px}
 .mn-prev{display:flex;flex-direction:column;gap:12px;align-items:center}
 .mn-prev img{width:100%;max-width:560px;border:1px solid var(--line);box-shadow:0 2px 10px rgba(0,0,0,.08)}
 .infos{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
@@ -238,7 +243,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v6.2";
+const VERSION = "v6.3";
 const SITE_TITLE = "가정상담위 자료실";
 // 가입 신청 알림: 회계 장부 Apps Script를 함께 사용 (카톡 나와의 채팅 + Gmail)
 const NOTIFY_URL = "https://script.google.com/macros/s/AKfycbxq4x9oKFnPN8Cho2ubgUMW2ApKDco-pH_jJpDC4iMp82lIxn8zPrGihjV6kKKq8kiB/exec";
@@ -752,6 +757,13 @@ function mnRenumber(text) {
 }
 const MN_KEY = "ca_minutes_draft";
 const mnToday = () => { const d = new Date(), z = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
+const MN_IMG_KEY = "ca_minutes_imgs", MN_IMG_RE = /^( *)\[사진 (\d+)\]\s*$/;
+let mnImgs = null; const mnImgEl = {};
+function mnImgsLoad() { if (mnImgs) return mnImgs; try { mnImgs = JSON.parse(localStorage.getItem(MN_IMG_KEY)) || {}; } catch { mnImgs = {}; } return mnImgs; }
+function mnImgsSave() { try { localStorage.setItem(MN_IMG_KEY, JSON.stringify(mnImgs || {})); return true; } catch { toast("기기 저장 공간이 부족해 사진을 자동 저장하지 못했습니다. 지금 바로 저장하세요.", 4000); return false; } }
+const mnBlobToURL = b => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
+async function mnAddImage(file) { const img = await decodeImg(file); const b = await toJpeg(img, 1400, 0.85); mnImgsLoad(); const id = Math.max(0, ...Object.keys(mnImgs).map(Number)) + 1; mnImgs[id] = await mnBlobToURL(b); mnImgsSave(); return id; }
+const mnLoadImgEls = () => Promise.all(Object.entries(mnImgsLoad()).map(([id, src]) => mnImgEl[id] && mnImgEl[id].src === src && mnImgEl[id].complete ? null : new Promise(r => { const im = new Image(); im.onload = im.onerror = r; im.src = src; mnImgEl[id] = im; })));
 function mnLoad() { try { return JSON.parse(localStorage.getItem(MN_KEY)) || null; } catch { return null; } }
 function mnSaveDraft() { const t = document.getElementById("mnTitle"), d = document.getElementById("mnDate"), b = document.getElementById("mnBody"); if (!b) return; try { localStorage.setItem(MN_KEY, JSON.stringify({ title: t.value, date: d.value, body: b.value })); } catch {} }
 
@@ -762,10 +774,11 @@ function renderMinutes() {
     <div class="row between"><button class="btn sm" id="mnBack">← 파일함</button><b>서기록 작성</b></div>
     <div class="mn-head"><input id="mnTitle" placeholder="제목 (예: 12월 정기회의 서기록)"><input id="mnDate" type="date"></div>
     <div class="mn-tools">
-      <button class="btn sm" data-k="out">← 내어쓰기</button><button class="btn sm" data-k="in">들여쓰기 →</button><button class="btn sm" data-k="num">번호 넣기/빼기</button>
-      <span class="muted small">Enter 다음 번호 · Tab 한 단계 아래 · Shift+Tab 위로 · 빈 번호에서 Enter 위 단계 · Shift+Enter 번호 없이 줄바꿈</span>
+      <button class="btn sm" data-k="out">← 내어쓰기</button><button class="btn sm" data-k="in">들여쓰기 →</button><button class="btn sm" data-k="num">번호 넣기/빼기</button><button class="btn sm" data-k="img">🖼 사진 넣기</button><input type="file" id="mnFile" accept="image/*" multiple hidden>
+      <span class="muted small">Enter 다음 번호 · Tab 한 단계 아래 · Shift+Tab 위로 · 빈 번호에서 Enter 위 단계 · Shift+Enter 번호 없이 줄바꿈 · 캡처는 Ctrl/Cmd+V로 붙여넣기</span>
     </div>
     <textarea id="mnBody" spellcheck="false"></textarea>
+    <div id="mnThumbs" class="mn-thumbs"></div>
     <div class="mn-act"><button class="btn" id="mnNew">새로 쓰기</button><button class="btn" id="mnPrev">미리보기</button><button class="btn primary" id="mnSave">페이지 캡처해서 저장</button></div>
     <div class="muted small">작성 중인 내용은 이 기기에 자동 저장됩니다.</div>
     <div id="mnPreview" class="mn-prev"></div>
@@ -816,13 +829,44 @@ function renderMinutes() {
   const reflow = () => { const { lines, li, off } = info(); const t = mnRenumber(ta.value); if (t !== ta.value) setDoc(lines, li, off); else mnSaveDraft(); };
   ta.addEventListener("input", e => { if (!e.isComposing) reflow(); });
   ta.addEventListener("compositionend", reflow);
+  const insertImgs = async files => {
+    files = files.filter(f => /^image\//.test(f.type)); if (!files.length) return;
+    let { lines, li, p } = info();
+    const pad = p ? MN_IND.repeat(p.level + 1) : (lines[li].match(/^ */)[0]);
+    for (const f of files) {
+      let id; try { id = await mnAddImage(f); } catch { toast("사진을 읽지 못했습니다."); continue; }
+      const tok = `${pad}[사진 ${id}]`;
+      if (!lines[li].trim() && !p) lines[li] = tok; else { lines.splice(li + 1, 0, tok); li++; }
+    }
+    lines.splice(li + 1, 0, p ? mnFmt(p.level, 1, "") : pad); setDoc(lines, li + 1, p ? 0 : pad.length);
+    drawThumbs();
+  };
+  const drawThumbs = () => {
+    const box = document.getElementById("mnThumbs"); if (!box) return;
+    const used = new Set(ta.value.split("\n").map(l => (l.match(MN_IMG_RE) || [])[2]).filter(Boolean));
+    const imgs = mnImgsLoad();
+    Object.keys(imgs).forEach(id => { if (!used.has(id)) delete imgs[id]; });   // 본문에서 지운 사진은 정리
+    mnImgsSave();
+    box.innerHTML = Object.entries(imgs).map(([id, src]) => `<div class="mn-th"><img src="${src}" alt=""><span>사진 ${id}</span><button class="mini" data-del="${id}" title="삭제">✕</button></div>`).join("");
+    box.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
+      const id = b.dataset.del; ta.value = ta.value.split("\n").filter(l => (l.match(MN_IMG_RE) || [])[2] !== id).join("\n"); delete imgs[id]; mnImgsSave(); reflow(); drawThumbs();
+    });
+  };
+  ta.addEventListener("paste", e => {
+    const fs = [...(e.clipboardData?.items || [])].filter(i => i.kind === "file").map(i => i.getAsFile()).filter(Boolean);
+    if (!fs.length) return; e.preventDefault(); insertImgs(fs);
+  });
+  ta.addEventListener("blur", () => drawThumbs());
+  const mnFile = document.getElementById("mnFile");
+  mnFile.onchange = () => { const fs = [...mnFile.files]; mnFile.value = ""; ta.focus(); insertImgs(fs); };
   main.querySelectorAll(".mn-tools [data-k]").forEach(b => {
     b.onmousedown = e => e.preventDefault();   // 입력칸 커서 유지
-    b.onclick = () => { ta.focus(); const k = b.dataset.k; if (k === "in") shift(1); if (k === "out") shift(-1); if (k === "num") toggleNum(); };
+    b.onclick = () => { const k = b.dataset.k; if (k === "img") return mnFile.click(); ta.focus(); if (k === "in") shift(1); if (k === "out") shift(-1); if (k === "num") toggleNum(); };
   });
+  drawThumbs();
   document.getElementById("mnNew").onclick = async () => {
     if (!(await confirmBox("작성 중인 내용을 지우고 새로 쓸까요?", "새로 쓰기", true))) return;
-    try { localStorage.removeItem(MN_KEY); } catch {} renderMinutes();
+    try { localStorage.removeItem(MN_KEY); localStorage.removeItem(MN_IMG_KEY); } catch {} mnImgs = null; renderMinutes();
   };
   document.getElementById("mnPrev").onclick = () => mnPreview();
   document.getElementById("mnSave").onclick = () => mnUpload();
@@ -847,6 +891,15 @@ function mnPages(d) {
   y += 22; x.fillStyle = "#222"; x.fillRect(ML, y, W - ML - MR, 3); y += 26; x.textAlign = "left"; x.fillStyle = "#111";
   x.font = `400 ${FS}px ${FONT}`;
   for (const raw of d.body.split("\n")) {
+    const im = raw.match(MN_IMG_RE);
+    if (im) {
+      const el = mnImgEl[im[2]]; if (!el || !el.naturalWidth) continue;
+      const x0 = ML + Math.floor(im[1].length / 2) * IND, maxW = W - MR - x0, maxH = (H - MT - MB) * 0.62;
+      const sc = Math.min(maxW / el.naturalWidth, maxH / el.naturalHeight, 1.6), w = el.naturalWidth * sc, h = el.naturalHeight * sc;
+      if (y + h + 24 > H - MB && y > MT + 10) { newPage(); x.font = `400 ${FS}px ${FONT}`; }
+      y += 14; x.drawImage(el, x0, y, w, h); x.strokeStyle = "#ddd"; x.lineWidth = 1; x.strokeRect(x0, y, w, h); y += h + 10;
+      continue;
+    }
     const p = mnParse(raw);
     if (!raw.trim()) { y += Math.round(LH * 0.5); continue; }
     let x0, mk = "", text;
@@ -865,14 +918,16 @@ function mnPages(d) {
   pages.forEach((pc, i) => { const g = pc.getContext("2d"); g.font = `400 22px ${FONT}`; g.fillStyle = "#888"; g.textAlign = "center"; g.fillText(`- ${i + 1} / ${pages.length} -`, W / 2, H - 70); });
   return pages;
 }
-function mnPreview() {
+async function mnPreview() {
   const d = mnData(); if (!d.body.trim()) return toast("내용을 입력하세요.");
+  await mnLoadImgEls();
   const box = document.getElementById("mnPreview"); box.innerHTML = "";
   mnPages(d).forEach((c, i) => { const im = new Image(); im.src = c.toDataURL("image/jpeg", 0.85); im.alt = `${i + 1}쪽`; box.appendChild(im); });
   box.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 async function mnUpload() {
   const d = mnData(); if (!d.body.trim()) return toast("내용을 입력하세요.");
+  await mnLoadImgEls();
   const pages = mnPages(d), stamp = d.date.replace(/-/g, ""), base = (d.title || "서기록").replace(/[\\/:*?"<>|]/g, " ").trim().slice(0, 40);
   const files = await Promise.all(pages.map((c, i) => new Promise(r => c.toBlob(b => r(new File([b], `${base}_${stamp}_${String(i + 1).padStart(2, "0")}쪽.jpg`, { type: "image/jpeg" })), "image/jpeg", 0.92))));
   const yr = +d.date.slice(0, 4), y = yearsOf(mainFolderId()).find(v => v.year === yr);
