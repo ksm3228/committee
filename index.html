@@ -243,7 +243,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v6.3";
+const VERSION = "v6.4";
 const SITE_TITLE = "가정상담위 자료실";
 // 가입 신청 알림: 회계 장부 Apps Script를 함께 사용 (카톡 나와의 채팅 + Gmail)
 const NOTIFY_URL = "https://script.google.com/macros/s/AKfycbxq4x9oKFnPN8Cho2ubgUMW2ApKDco-pH_jJpDC4iMp82lIxn8zPrGihjV6kKKq8kiB/exec";
@@ -932,7 +932,27 @@ async function mnUpload() {
   const files = await Promise.all(pages.map((c, i) => new Promise(r => c.toBlob(b => r(new File([b], `${base}_${stamp}_${String(i + 1).padStart(2, "0")}쪽.jpg`, { type: "image/jpeg" })), "image/jpeg", 0.92))));
   const yr = +d.date.slice(0, 4), y = yearsOf(mainFolderId()).find(v => v.year === yr);
   const def = y && eventsOf(y.id).find(e => isMinutes(e));
-  await uploadFiles(files, { forceAsk: true, keepOrder: true, askTitle: `서기록 ${files.length}쪽을 어디에 저장할까요?`, defEvent: def?.id, defMonth: +d.date.slice(5, 7) });
+  const r = await uploadFiles(files, { forceAsk: true, keepOrder: true, askTitle: `서기록 ${files.length}쪽을 어디에 저장할까요?`, defEvent: def?.id, defMonth: +d.date.slice(5, 7) });
+  if (r && r.ok) mnShareModal(files, d.title || "서기록", r.ev);
+}
+// 저장 후 카톡 공유 (휴대폰 공유 창 → 카카오톡)
+function mnShareModal(files, title, ev) {
+  const canFiles = !!(navigator.canShare && navigator.share && navigator.canShare({ files }));
+  const link = location.href.split("#")[0];
+  const m = modal(`<h3>저장 완료</h3><p><b>${esc(title)}</b> ${files.length}쪽을 ${esc(ev ? pathOf(ev.id) : "자료실")}에 저장했습니다.</p>
+    ${canFiles ? `<button class="btn primary" id="shK">카톡으로 공유 (페이지 이미지)</button><p class="muted small">공유 창에서 <b>카카오톡</b>을 고른 뒤 <b>나와의 채팅</b>이나 원하는 방을 선택하세요.</p>`
+      : `<button class="btn primary" id="shD">페이지 이미지 다운로드</button><p class="muted small">받은 이미지를 카카오톡 PC의 나와의 채팅에 끌어다 놓으면 됩니다.</p>`}
+    <button class="btn" id="shL">자료실 링크 복사</button>
+    <button class="btn" data-close>닫기</button>`);
+  const k = m.querySelector("#shK");
+  if (k) k.onclick = async () => { try { await navigator.share({ files, title, text: title }); } catch (e) { if (e.name !== "AbortError") toast("공유하지 못했습니다."); } };
+  const dl = m.querySelector("#shD");
+  if (dl) dl.onclick = async () => { for (const f of files) { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); await new Promise(r => setTimeout(r, 400)); } };
+  m.querySelector("#shL").onclick = async () => {
+    const t = `${title}\n${link}`;
+    try { if (navigator.share && !canFiles) await navigator.share({ title, text: t, url: link }); else { await navigator.clipboard.writeText(t); toast("링크를 복사했습니다. 카톡에 붙여넣으세요."); } }
+    catch (e) { if (e.name !== "AbortError") toast("복사하지 못했습니다."); }
+  };
 }
 
 function renderView() {
@@ -1465,8 +1485,8 @@ function orderFiles(files) {
 }
 async function uploadFiles(files, opts = {}) {
   if (!files.length) return;
-  if (!S.user) return toast("파일을 올리려면 로그인하세요.");
-  if (uploading) return toast("이전 업로드가 끝난 뒤 다시 올려주세요.");
+  if (!S.user) { toast("파일을 올리려면 로그인하세요."); return null; }
+  if (uploading) { toast("이전 업로드가 끝난 뒤 다시 올려주세요."); return null; }
   let ev = opts.forceAsk ? null : curEventObj();
   if (!ev) {
     const evOpts = (S.cur === "ALL" || opts.forceAsk) ? allEventsOpts(null) : allEventsOpts(null).filter(o => S.events.find(e => e.id === o.value)?.folderId === S.cur);
@@ -1511,6 +1531,7 @@ async function uploadFiles(files, opts = {}) {
     panel.innerHTML = `<div class="row between"><b>완료 (실패 ${fails.length}개)</b><button class="btn sm" id="upX">닫기</button></div><div class="err small" style="margin-top:6px;word-break:break-all">${fails.map(esc).join("<br>")}</div>`;
     panel.querySelector("#upX").onclick = () => panel.classList.add("hide");
   } else { panel.classList.add("hide"); toast(`${files.length}개를 올렸습니다.`); }
+  return { ok: files.length - fails.length, fails: fails.length, ev };
 }
 // 캡처 붙여넣기(Ctrl+V / Cmd+V)로 바로 올리기
 document.addEventListener("paste", e => {
