@@ -217,6 +217,8 @@ main{max-width:none;margin:0;padding:12px 16px 100px}
 .frow{display:flex;align-items:center;gap:10px;padding:7px 8px 7px 10px;border-top:1px solid var(--line);cursor:pointer;min-height:42px}
 .frow:first-child{border-top:0}.frow:hover{background:#f8f9fb}
 .frow .ext{flex:0 0 auto;font-size:10px;font-weight:700;color:#fff;background:#8a94a6;border-radius:5px;padding:3px 0;width:38px;text-align:center}
+.frow .ext.link{background:#0e7c86;width:auto;padding:3px 6px}
+.fr-url{display:block;font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ext.pdf{background:#e0453a}.ext.hwp{background:#1e88c7}.ext.doc{background:#2f6fed}.ext.xls{background:#1f9d55}.ext.ppt{background:#e8710a}
 .fr-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
 .fr-meta{flex:0 0 auto;font-size:12px;color:var(--muted);white-space:nowrap}
@@ -243,7 +245,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v6.6";
+const VERSION = "v6.7";
 const SITE_TITLE = "가정상담위 자료실";
 // 가입 신청 알림: 회계 장부 Apps Script를 함께 사용 (카톡 나와의 채팅 + Gmail)
 const NOTIFY_URL = "https://script.google.com/macros/s/AKfycbxq4x9oKFnPN8Cho2ubgUMW2ApKDco-pH_jJpDC4iMp82lIxn8zPrGihjV6kKKq8kiB/exec";
@@ -1231,7 +1233,11 @@ function drawContent() {
     ${S.user ? `<button class="fab ${S.selMode ? "hide" : ""}" id="upBtn">＋ 올리기</button>` : ""}`;
   document.getElementById("search").oninput = e => { S.search = e.target.value; drawList(); };
   document.getElementById("selBtn").onclick = () => setSelMode(!S.selMode);
-  const upB = document.getElementById("upBtn"); if (upB) upB.onclick = () => document.getElementById("fileInput").click();
+  const upB = document.getElementById("upBtn");
+  if (upB) upB.onclick = () => {
+    const m = modal(`<h3>무엇을 올릴까요?</h3><button class="btn primary" data-k="file">📷 사진 · 파일</button><button class="btn" data-k="link">🔗 링크</button><button class="btn" data-close>취소</button>`);
+    m.addEventListener("click", e => { const k = e.target.closest("[data-k]")?.dataset.k; if (!k) return; m.remove(); if (k === "file") document.getElementById("fileInput").click(); else addLink(); });
+  };
   subscribeFiles();
 }
 function setSelMode(on) {
@@ -1278,8 +1284,9 @@ function tileHTML(f) {
   return `<div class="tile ${sel}" data-id="${f.id}" style="background:#222"><div class="ficon" style="color:#ddd"><span class="fname">${esc(f.name)}</span></div><div class="play">▶</div><span class="chk"></span></div>`;
 }
 function rowHTML(f) {
-  return `<div class="frow ${S.sel.has(f.id) ? "sel" : ""}" data-id="${f.id}"><span class="chk"></span><span class="ext ${extCls(f.name)}">${esc(extOf(f.name))}</span>
-    <span class="fr-name">${esc(f.name)}</span><span class="fr-meta">${curEventObj() ? "" : `<span class="fr-ev">${esc(S.events.find(e => e.id === f.eventId)?.title || "")}</span> · `}${fmtSize(f.size)}<span class="who"> · ${esc(f.uploaderName)}</span> · ${fmtDate(f.createdAt)}</span>
+  const lk = f.kind === "link";
+  return `<div class="frow ${S.sel.has(f.id) ? "sel" : ""}" data-id="${f.id}"><span class="chk"></span><span class="ext ${lk ? "link" : extCls(f.name)}">${lk ? "🔗 LINK" : esc(extOf(f.name))}</span>
+    <span class="fr-name">${esc(f.name)}${lk ? `<span class="fr-url">${esc(f.url.replace(/^https?:\/\//, ""))}</span>` : ""}</span><span class="fr-meta">${curEventObj() ? "" : `<span class="fr-ev">${esc(S.events.find(e => e.id === f.eventId)?.title || "")}</span> · `}${lk ? "링크" : fmtSize(f.size)}<span class="who"> · ${esc(f.uploaderName)}</span> · ${fmtDate(f.createdAt)}</span>
     <button class="mini" data-a="more">⋯</button></div>`;
 }
 // 최근 올린 것부터: 날짜별로 묶고, 같은 날 안에서는 올린 순서대로 문서(한 줄)·사진(바둑판)을 이어서 표시
@@ -1362,7 +1369,7 @@ async function editableOnly(list, fn) {
 }
 
 /* ===== 파일 동작 ===== */
-function downloadFile(f) { const a = document.createElement("a"); a.href = f.url; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove(); }
+function downloadFile(f) { if (f.kind === "link") { window.open(f.url, "_blank", "noopener"); return; } const a = document.createElement("a"); a.href = f.url; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove(); }
 const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
 const canSavePhotos = () => isMobile && !!navigator.share && !!navigator.canShare;
 // 휴대폰: 사진·동영상을 받아온 뒤 공유 창 → "이미지 저장"으로 사진 앱에 저장
@@ -1391,6 +1398,8 @@ async function saveToPhotos(list) {
   go.onclick = async () => { m.remove(); try { await navigator.share({ files }); } catch (e) { if (e.name !== "AbortError") toast("저장하지 못했습니다."); } };
 }
 async function downloadMany(list) {
+  const nl = list.filter(f => f.kind === "link").length; list = list.filter(f => f.kind !== "link");
+  if (nl) toast(`링크 ${nl}개는 다운로드에서 제외했습니다.`);
   if (!list.length) return;
   toast(`${list.length}개 다운로드를 시작합니다.`);
   for (const f of list) { downloadFile(f); await new Promise(r => setTimeout(r, 600)); }
@@ -1418,7 +1427,7 @@ function openFileMenu(f) {
   const ed = canEdit(f);
   const m = modal(`<h3 style="word-break:break-all">${esc(f.name)}</h3>
     <p class="muted small">${esc(f.uploaderName)} · ${fmtDate(f.createdAt)} · ${fmtSize(f.size)}</p>
-    <button class="btn primary" data-a="dl">다운로드</button>
+    <button class="btn primary" data-a="dl">${f.kind === "link" ? "링크 열기" : "다운로드"}</button>${f.kind === "link" ? `<button class="btn" data-a="cp">링크 복사</button>` : ""}
     ${ed && isMinutes(S.events.find(e => e.id === f.eventId)) ? `<button class="btn" data-a="month">월 변경 (지금 ${monthOf(f)}월)</button>` : ""}
     ${ed ? `<button class="btn" data-a="ren">이름 변경</button><button class="btn" data-a="mv">다른 행사로 이동</button>` : ""}${canDelete(f) ? `<button class="btn danger" data-a="del">삭제</button>` : ""}
     <button class="btn" data-close>닫기</button>`);
@@ -1426,6 +1435,7 @@ function openFileMenu(f) {
     const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
     m.remove();
     if (a === "dl") downloadFile(f);
+    if (a === "cp") { try { await navigator.clipboard.writeText(f.url); toast("링크를 복사했습니다."); } catch { toast(f.url, 5000); } }
     if (a === "ren") renameFile(f);
     if (a === "month") { const m = await pickOne("몇 월 회의록인가요?", monthOpts(), "변경", monthOf(f)); if (m) { try { await updateDoc(doc(db, "files", f.id), { month: parseInt(m, 10) }); toast(`${m}월로 옮겼습니다.`); } catch (er) { toast(er.code === "permission-denied" ? "권한이 없습니다. Firestore 규칙을 다시 게시해 주세요." : "실패: " + er.code, 4000); } } }
     if (a === "mv") moveFiles([f]);
@@ -1547,6 +1557,41 @@ function orderFiles(files) {
     draw();
   });
 }
+// 링크 올리기 (파일 대신 주소만 저장)
+async function addLink(preUrl = "") {
+  if (!S.user) return toast("링크를 올리려면 로그인하세요.");
+  const m = modal(`<h3>🔗 링크 올리기</h3>
+    <input id="lkUrl" type="url" inputmode="url" placeholder="https://…" value="${esc(preUrl)}">
+    <input id="lkName" placeholder="이름 (비우면 주소로 표시)">
+    <div class="row end"><button class="btn" data-close>취소</button><button class="btn primary" id="lkOk">다음</button></div>`);
+  const u = m.querySelector("#lkUrl"), n = m.querySelector("#lkName"); setTimeout(() => (preUrl ? n : u).focus(), 50);
+  const val = await new Promise(res => {
+    m.addEventListener("click", e => { if (e.target === m || e.target.closest("[data-close]")) res(null); });
+    m.querySelector("#lkOk").onclick = () => {
+      let url = u.value.trim(); if (!url) return toast("주소를 입력하세요.");
+      if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+      try { new URL(url); } catch { return toast("올바른 주소가 아닙니다."); }
+      let name = n.value.trim(); if (!name) { try { const x = new URL(url); name = x.hostname.replace(/^www\./, "") + (x.pathname.length > 1 ? x.pathname.slice(0, 40) : ""); } catch { name = url; } }
+      m.remove(); res({ url, name });
+    };
+    [u, n].forEach(i => i.onkeydown = e => { if (e.key === "Enter") m.querySelector("#lkOk").click(); });
+  });
+  if (!val) return;
+  let ev = curEventObj();
+  if (!ev) {
+    const evOpts = allEventsOpts(null);
+    if (!evOpts.length) return toast("먼저 왼쪽 아래 [편집]에서 연도와 행사를 만드세요.", 4000);
+    const id = await pickOne("링크를 저장할 행사", evOpts, "저장"); if (!id) return;
+    ev = S.events.find(e => e.id === id);
+  }
+  let month = null;
+  if (isMinutes(ev)) { const mm = await pickOne("몇 월 회의록인가요?", monthOpts(), "저장", new Date().getMonth() + 1); if (!mm) return; month = parseInt(mm, 10); }
+  try {
+    await setDoc(doc(collection(db, "files")), { name: val.name, url: val.url, kind: "link", type: "link", size: 0, thumbSize: 0, path: null, thumbPath: null, thumbUrl: null,
+      folderId: ev.folderId, eventId: ev.id, uploaderUid: S.user.uid, uploaderName: S.me.name, createdAt: serverTimestamp(), deleted: false, ...(month ? { month } : {}) });
+    toast("링크를 저장했습니다.");
+  } catch (e) { toast(e.code === "permission-denied" ? "권한이 없습니다." : "실패: " + e.code, 4000); }
+}
 async function uploadFiles(files, opts = {}) {
   if (!files.length) return;
   if (!S.user) { toast("파일을 올리려면 로그인하세요."); return null; }
@@ -1603,7 +1648,11 @@ document.addEventListener("paste", e => {
   const t = e.target; if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
   if (document.querySelector(".modal-bg, .viewer")) return;
   const items = [...(e.clipboardData?.items || [])].filter(i => i.kind === "file");
-  if (!items.length) return;
+  if (!items.length) {
+    const txt = (e.clipboardData?.getData("text") || "").trim();
+    if (/^https?:\/\/\S+$/i.test(txt)) { e.preventDefault(); addLink(txt); }
+    return;
+  }
   e.preventDefault();
   const d = new Date(), pad = n => String(n).padStart(2, "0");
   const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
