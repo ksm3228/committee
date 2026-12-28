@@ -243,7 +243,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v6.5";
+const VERSION = "v6.6";
 const SITE_TITLE = "가정상담위 자료실";
 // 가입 신청 알림: 회계 장부 Apps Script를 함께 사용 (카톡 나와의 채팅 + Gmail)
 const NOTIFY_URL = "https://script.google.com/macros/s/AKfycbxq4x9oKFnPN8Cho2ubgUMW2ApKDco-pH_jJpDC4iMp82lIxn8zPrGihjV6kKKq8kiB/exec";
@@ -764,6 +764,24 @@ function mnImgsLoad() { if (mnImgs) return mnImgs; try { mnImgs = JSON.parse(loc
 function mnImgsSave() { try { localStorage.setItem(MN_IMG_KEY, JSON.stringify(mnImgs || {})); return true; } catch { toast("기기 저장 공간이 부족해 사진을 자동 저장하지 못했습니다. 지금 바로 저장하세요.", 4000); return false; } }
 const mnBlobToURL = b => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
 async function mnAddImage(file) { const img = await decodeImg(file); const b = await toJpeg(img, 1400, 0.85); mnImgsLoad(); const id = Math.max(0, ...Object.keys(mnImgs).map(Number)) + 1; mnImgs[id] = await mnBlobToURL(b); mnImgsSave(); return id; }
+// 링크: 이미지 안에서는 눌리지 않으므로 QR코드로 함께 표시
+const MN_URL = /https?:\/\/[^\s<>"'\]\)]+/g;
+const mnUrls = text => [...new Set((text.match(MN_URL) || []).map(u => u.replace(/[.,;:!?]+$/, "")))];
+let mnQRReady = null;
+function mnLoadQR() {
+  if (window.qrcode) return Promise.resolve(true);
+  if (!mnQRReady) mnQRReady = new Promise(r => { const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"; sc.onload = () => r(true); sc.onerror = () => { mnQRReady = null; r(false); }; document.head.appendChild(sc); });
+  return mnQRReady;
+}
+function mnDrawQR(ctx, url, x0, y0, size) {
+  try {
+    const q = window.qrcode(0, "M"); q.addData(url); q.make();
+    const n = q.getModuleCount(), cell = Math.max(2, Math.floor(size / n)), off = Math.floor((size - cell * n) / 2);
+    ctx.fillStyle = "#fff"; ctx.fillRect(x0 - 6, y0 - 6, size + 12, size + 12); ctx.fillStyle = "#111";
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) ctx.fillRect(x0 + off + c * cell, y0 + off + r * cell, cell, cell);
+    return true;
+  } catch { return false; }
+}
 const mnLoadImgEls = () => Promise.all(Object.entries(mnImgsLoad()).map(([id, src]) => mnImgEl[id] && mnImgEl[id].src === src && mnImgEl[id].complete ? null : new Promise(r => { const im = new Image(); im.onload = im.onerror = r; im.src = src; mnImgEl[id] = im; })));
 function mnLoad() { try { return JSON.parse(localStorage.getItem(MN_KEY)) || null; } catch { return null; } }
 function mnSaveDraft() { const t = document.getElementById("mnTitle"), d = document.getElementById("mnDate"), b = document.getElementById("mnBody"); if (!b) return; try { localStorage.setItem(MN_KEY, JSON.stringify({ title: t.value, date: d.value, body: b.value })); } catch {} }
@@ -914,12 +932,37 @@ function mnPages(d) {
     x.font = `${p && p.level === 0 ? 700 : 400} ${FS}px ${FONT}`;
     const mw = mk ? x.measureText(mk + " ").width : 0;
     const ls = wrap(text, W - MR - x0 - mw);
+    const urls = mnUrls(text);
+    let inUrl = false;
     ls.forEach((t, i) => {
       if (y + LH > H - MB) { newPage(); x.font = `${p && p.level === 0 ? 700 : 400} ${FS}px ${FONT}`; }
       y += LH;
       if (i === 0 && mk) x.fillText(mk, x0, y);
-      x.fillText(t, x0 + mw, y);
+      if (!urls.length) { x.fillText(t, x0 + mw, y); return; }
+      // 링크 부분만 파란색 (줄바꿈으로 이어진 링크도)
+      const segs = []; let rest = t;
+      if (inUrl) { const m = rest.match(/^\S+/); if (m) { segs.push([m[0], 1]); rest = rest.slice(m[0].length); } }
+      inUrl = false;
+      while (rest) { const k = rest.search(/https?:\/\//); if (k < 0) { segs.push([rest, 0]); break; } if (k) segs.push([rest.slice(0, k), 0]); const m = rest.slice(k).match(/^\S+/)[0]; segs.push([m, 1]); rest = rest.slice(k + m.length); if (!rest) inUrl = true; }
+      let cx = x0 + mw;
+      for (const [str, u] of segs) { x.fillStyle = u ? "#1d4ed8" : "#111"; x.fillText(str, cx, y); cx += x.measureText(str).width; }
+      x.fillStyle = "#111";
     });
+    if (urls.length && window.qrcode) {
+      const QS = 150, ix = x0 + mw;
+      for (const u of urls) {
+        if (y + QS + 40 > H - MB && y > MT + 10) { newPage(); }
+        y += 18;
+        if (mnDrawQR(x, u, ix, y, QS)) {
+          x.font = `400 20px ${FONT}`; x.fillStyle = "#666";
+          const cap = wrap(u, W - MR - (ix + QS + 24)).slice(0, 4);
+          x.fillText("📱 카메라로 찍으면 링크가 열립니다", ix + QS + 24, y + 30);
+          cap.forEach((c, k) => x.fillText(c, ix + QS + 24, y + 62 + k * 28));
+          x.fillStyle = "#111"; y += QS + 6;
+        }
+      }
+      x.font = `${p && p.level === 0 ? 700 : 400} ${FS}px ${FONT}`;
+    }
     for (const id of ids) {
       const el = mnImgEl[id]; if (!el || !el.naturalWidth) continue;
       const ix = x0 + mw, maxW = W - MR - ix, maxH = (H - MT - MB) * 0.62;
@@ -934,34 +977,41 @@ function mnPages(d) {
 }
 async function mnPreview() {
   const d = mnData(); if (!d.body.trim()) return toast("내용을 입력하세요.");
-  await mnLoadImgEls();
+  await mnLoadImgEls(); if (mnUrls(d.body).length && !(await mnLoadQR())) toast("QR코드를 만들지 못해 링크는 글자로만 표시됩니다.", 3500);
   const box = document.getElementById("mnPreview"); box.innerHTML = "";
   mnPages(d).forEach((c, i) => { const im = new Image(); im.src = c.toDataURL("image/jpeg", 0.85); im.alt = `${i + 1}쪽`; box.appendChild(im); });
   box.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 async function mnUpload() {
   const d = mnData(); if (!d.body.trim()) return toast("내용을 입력하세요.");
-  await mnLoadImgEls();
+  await mnLoadImgEls(); if (mnUrls(d.body).length) await mnLoadQR();
   const pages = mnPages(d), stamp = d.date.replace(/-/g, ""), base = (d.title || "서기록").replace(/[\\/:*?"<>|]/g, " ").trim().slice(0, 40);
   const files = await Promise.all(pages.map((c, i) => new Promise(r => c.toBlob(b => r(new File([b], `${base}_${stamp}_${String(i + 1).padStart(2, "0")}쪽.jpg`, { type: "image/jpeg" })), "image/jpeg", 0.92))));
   const yr = +d.date.slice(0, 4), y = yearsOf(mainFolderId()).find(v => v.year === yr);
   const def = y && eventsOf(y.id).find(e => isMinutes(e));
   const r = await uploadFiles(files, { forceAsk: true, keepOrder: true, askTitle: `서기록 ${files.length}쪽을 어디에 저장할까요?`, defEvent: def?.id, defMonth: +d.date.slice(5, 7) });
-  if (r && r.ok) mnShareModal(files, d.title || "서기록", r.ev);
+  if (r && r.ok) mnShareModal(files, d.title || "서기록", r.ev, mnUrls(d.body));
 }
 // 저장 후 카톡 공유 (휴대폰 공유 창 → 카카오톡)
-function mnShareModal(files, title, ev) {
+function mnShareModal(files, title, ev, urls = []) {
   const canFiles = !!(navigator.canShare && navigator.share && navigator.canShare({ files }));
   const link = location.href.split("#")[0];
   const m = modal(`<h3>저장 완료</h3><p><b>${esc(title)}</b> ${files.length}쪽을 ${esc(ev ? pathOf(ev.id) : "자료실")}에 저장했습니다.</p>
     ${canFiles ? `<button class="btn primary" id="shK">카톡으로 공유 (페이지 이미지)</button><p class="muted small">공유 창에서 <b>카카오톡</b>을 고른 뒤 <b>나와의 채팅</b>이나 원하는 방을 선택하세요.</p>`
       : `<button class="btn primary" id="shD">페이지 이미지 다운로드</button><p class="muted small">받은 이미지를 카카오톡 PC의 나와의 채팅에 끌어다 놓으면 됩니다.</p>`}
+    ${urls.length ? `<button class="btn" id="shU">본문 링크 ${urls.length}개 카톡으로 보내기</button>` : ""}
     <button class="btn" id="shL">자료실 링크 복사</button>
     <button class="btn" data-close>닫기</button>`);
   const k = m.querySelector("#shK");
   if (k) k.onclick = async () => { try { await navigator.share({ files, title, text: title }); } catch (e) { if (e.name !== "AbortError") toast("공유하지 못했습니다."); } };
   const dl = m.querySelector("#shD");
   if (dl) dl.onclick = async () => { for (const f of files) { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); await new Promise(r => setTimeout(r, 400)); } };
+  const su = m.querySelector("#shU");
+  if (su) su.onclick = async () => {
+    const t = `${title} - 링크\n\n${urls.join("\n")}`;
+    try { if (navigator.share) await navigator.share({ title, text: t }); else { await navigator.clipboard.writeText(t); toast("링크를 복사했습니다. 카톡에 붙여넣으세요."); } }
+    catch (e) { if (e.name !== "AbortError") toast("보내지 못했습니다."); }
+  };
   m.querySelector("#shL").onclick = async () => {
     const t = `${title}\n${link}`;
     try { if (navigator.share && !canFiles) await navigator.share({ title, text: t, url: link }); else { await navigator.clipboard.writeText(t); toast("링크를 복사했습니다. 카톡에 붙여넣으세요."); } }
