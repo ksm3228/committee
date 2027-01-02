@@ -137,6 +137,12 @@ main{max-width:none;margin:0;padding:12px 16px 100px}
 .bar{height:8px;background:#e8ebf0;border-radius:6px;overflow:hidden;margin:8px 0}
 .bar>div{height:100%;background:var(--pri);width:0;transition:width .2s}
 .drop-hint{position:fixed;inset:0;z-index:40;background:rgba(47,111,237,.12);border:4px dashed var(--pri);display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;color:var(--pri);pointer-events:none}
+.lp-save{position:fixed;inset:0;z-index:70;background:#000;color:#fff;display:flex;flex-direction:column}
+.lp-top{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top));background:#111;font-size:14px}
+.lp-body{flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:14px;align-items:center;-webkit-overflow-scrolling:touch}
+.lp-item{width:100%;max-width:700px;text-align:center}
+.lp-item img,.lp-item video{width:100%;height:auto;display:block;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
+.lp-cap{font-size:12px;color:#aaa;margin-top:4px;word-break:break-all}
 .viewer{position:fixed;inset:0;z-index:50;background:#000;color:#fff;display:flex;flex-direction:column}
 .v-top,.v-bot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;background:rgba(0,0,0,.6)}
 .v-top{padding-top:max(10px,env(safe-area-inset-top))}.v-bot{padding-bottom:max(10px,env(safe-area-inset-bottom));flex-wrap:wrap}
@@ -249,7 +255,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ===== 설정 ===== */
-const VERSION = "v6.8";
+const VERSION = "v6.9";
 const SITE_TITLE = "가정상담위 자료실";
 // 가입 신청 알림: 회계 장부 Apps Script를 함께 사용 (카톡 나와의 채팅 + Gmail)
 const NOTIFY_URL = "https://script.google.com/macros/s/AKfycbxq4x9oKFnPN8Cho2ubgUMW2ApKDco-pH_jJpDC4iMp82lIxn8zPrGihjV6kKKq8kiB/exec";
@@ -1393,13 +1399,22 @@ async function saveToPhotos(list) {
     if (!navigator.canShare({ files })) throw new Error("share-unsupported");
   } catch (e) {
     console.error(e); m.remove();
-    toast(list.length === 1 ? "사진을 크게 연 뒤 길게 눌러 '사진 앱에 저장'을 선택하세요." : "한 번에 저장할 수 없습니다. 사진을 하나씩 열어 길게 눌러 저장하세요.", 4000);
-    return;
+    return longPressSave(list);
   }
   if (!document.body.contains(m)) return;
   m.querySelector("#svMsg").textContent = `${list.length}개 준비 완료. 아래 버튼을 누른 뒤 '이미지 저장'(또는 '동영상 저장')을 선택하세요.`;
   const go = m.querySelector("#svGo"); go.classList.remove("hide");
   go.onclick = async () => { m.remove(); try { await navigator.share({ files }); } catch (e) { if (e.name !== "AbortError") toast("저장하지 못했습니다."); } };
+}
+// 받아오기가 막힌 경우(저장소 CORS 미설정 등): 사진을 띄워 길게 눌러 저장
+function longPressSave(list) {
+  const v = document.createElement("div"); v.className = "lp-save";
+  v.innerHTML = `<div class="lp-top"><span>사진을 <b>길게 눌러</b> → <b>'사진 앱에 저장'</b></span><button class="v-btn" data-a="close">✕ 닫기</button></div>
+    <div class="lp-body">${list.map(f => f.kind === "video"
+      ? `<div class="lp-item"><video src="${esc(f.url)}" controls playsinline></video><div class="lp-cap">동영상은 ⋯(공유) → '비디오 저장'</div></div>`
+      : `<div class="lp-item"><img src="${esc(f.url)}" alt="${esc(f.name)}"><div class="lp-cap">${esc(f.name)}</div></div>`).join("")}</div>`;
+  v.querySelector("[data-a=close]").onclick = () => v.remove();
+  document.body.appendChild(v);
 }
 async function downloadMany(list) {
   const nl = list.filter(f => f.kind === "link").length; list = list.filter(f => f.kind !== "link");
